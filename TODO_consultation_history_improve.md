@@ -1,0 +1,32 @@
+# TODO - Improve Consultation History workflow
+
+- [ ] Inspect current Consultation History implementation (auto-save, card rendering, actions).
+- [ ] Remove automatic saving to sessionStorage after AI processing.
+- [ ] Add “💾 Save Consultation” button beside “Edit Fields” and “Export Report” in the Insights header.
+- [ ] Implement “Save Consultation”:
+  - [ ] Enabled only after AI processing completes.
+  - [ ] Validate required fields for saving.
+  - [ ] Generate Consultation ID only for new saves.
+  - [ ] Save to Consultation History in sessionStorage only on click.
+  - [ ] Prevent duplicates.
+  - [ ] After successful save, disable Save button / mark as saved.
+- [ ] Implement Edit workflow:
+  - [ ] Clicking Edit loads saved fields back into dashboard.
+  - [ ] Switch dashboard to edit mode.
+  - [ ] Show badge “Editing Consultation: <id>”.
+  - [ ] Save Consultation updates existing record (no duplicate, ID never changes).
+- [ ] Implement Delete workflow:
+  - [ ] Confirmation dialog.
+  - [ ] On confirm, permanently remove consultation from sessionStorage.
+- [ ] Update Consultation History cards:
+  - [ ] Display Consultation ID, Patient Name, Date & Time, Chief Complaint, Status.
+  - [ ] Add action buttons for each card: View Report, Edit, Delete.
+- [ ] Ensure View Report opens correct report preview using stored consultation payload.
+- [ ] Styling: minimal updates to keep existing UI design.
+- [ ] Verify:
+  - [ ] Dashboard still works.
+  - [ ] Save creates one consultation.
+  - [ ] Edit updates same consultation.
+  - [ ] Delete removes after confirmation.
+  - [ ] View Report opens correct saved consultation.
+

@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Stylesheet -->
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles_consultation_history_append.css">
 </head>
 <body>
   <div class="app-container">
@@ -60,324 +61,746 @@
       </div>
     </header>
 
-    <!-- DASHBOARD MAIN BODY -->
-    <main class="dashboard-grid">
-      <!-- LEFT SECTION: AUDIO RECORDING & TRANSCRIPT PANEL -->
-      <section class="dashboard-panel left-panel">
-        <div class="panel-card recording-card">
-          <div class="card-header">
-            <div class="header-title-group">
-              <span class="card-badge bg-primary-light text-primary">Capture</span>
-              <h2>Clinical Audio Recorder</h2>
-            </div>
-            <div class="recording-status-pill hidden" id="recording-active-pill">
-              <span class="status-dot red animate-pulse"></span>
-              <span class="status-text" id="recording-state-label">Recording</span>
-            </div>
-          </div>
+    <!-- PHASE 1: PROFESSIONAL HOSPITAL-STYLE NAVIGATION BAR (UI ONLY) -->
+    <nav class="app-nav" aria-label="Primary">
+      <div class="nav-inner">
+        <div class="nav-menu" role="tablist" aria-label="Navigation">
+          <button type="button" class="nav-item active" data-view="dashboard-view" role="tab" aria-selected="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+              <line x1="3" y1="9" x2="21" y2="9" />
+              <line x1="9" y1="21" x2="9" y2="9" />
+            </svg>
+            Dashboard
+          </button>
 
-          <!-- Dynamic Audio Visualization Panel -->
-          <div class="visualizer-container">
-            <canvas id="wave-canvas"></canvas>
-            <div class="visualizer-overlay" id="visualizer-overlay-text">
-              <div class="mic-circle">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-                  <path d="M19 10v1a7 7 0 0 1-14 0v-1"/>
-                  <line x1="12" x2="12" y1="19" y2="22"/>
-                </svg>
-              </div>
-              <p class="overlay-primary">Ready to record clinical encounter</p>
-              <p class="overlay-secondary">Click "Start" or load a demo scenario</p>
-            </div>
-          </div>
+          <button type="button" class="nav-item" data-view="new-consultation-view" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+            </svg>
+            New Consultation
+          </button>
 
-          <!-- Audio Metadata Controls -->
-          <div class="audio-meta-row">
-            <div class="meta-item">
-              <span class="meta-label">Duration</span>
-              <span class="meta-value" id="duration-display">00:00</span>
-            </div>
-            <div class="meta-divider"></div>
-            <div class="meta-item">
-              <span class="meta-label">Word Count</span>
-              <span class="meta-value" id="word-count-display">0 words</span>
-            </div>
-            <div class="meta-divider"></div>
-            <div class="meta-item">
-              <span class="meta-label">Input Source</span>
-              <span class="meta-value" id="input-source-display">Standard Mic</span>
-            </div>
-          </div>
+          <button type="button" class="nav-item" data-view="consultation-history-view" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7h18" />
+              <path d="M6 12h12" />
+              <path d="M9 17h6" />
+              <path d="M3 7v14" />
+            </svg>
+            Consultation History
+          </button>
 
-          <!-- Recording Control Buttons -->
-          <div class="recording-controls">
-            <button id="btn-start" class="btn btn-primary">
-              <span class="btn-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
-              </span>
-              Start Recording
-            </button>
-            <button id="btn-stop" class="btn btn-danger" disabled>
-              <span class="btn-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
-              </span>
-              Stop Recording
-            </button>
-            <button id="btn-upload" class="btn btn-outline">
-              <span class="btn-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-                </svg>
-              </span>
-              Upload Audio
-            </button>
-            <input type="file" id="audio-file-input" accept="audio/*" style="display: none;">
-          </div>
+          <button type="button" class="nav-item" data-view="patients-view" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="8.5" cy="7" r="4" />
+              <path d="M20 8v6" />
+              <path d="M23 11h-6" />
+            </svg>
+            Patients
+          </button>
 
-          <!-- Dropzone Alert (visible temporarily during file dragover) -->
-          <div class="dropzone-hint" id="dropzone-hint-box">
-            <div class="dropzone-inner">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="17 8 12 3 7 8"/>
-                <line x1="12" y1="3" x2="12" y2="15"/>
-              </svg>
-              <h3>Drop Audio File Here</h3>
-              <p>Supports MP3, WAV, M4A up to 50MB</p>
-            </div>
-          </div>
+          <button type="button" class="nav-item" data-view="settings-view" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" />
+              <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 0 1-1.4 3.4 2 2 0 0 1-1.4-.6l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V22a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H2a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1A2 2 0 0 1 6 2.2l.1.1a1.7 1.7 0 0 0 1.8.3 1.7 1.7 0 0 0 1-1.5V2a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8 1.7 1.7 0 0 0 1.5 1H22a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+            </svg>
+            Settings
+          </button>
         </div>
+      </div>
+    </nav>
 
-        <!-- Live Transcript Card -->
-        <div class="panel-card transcript-card">
-          <div class="card-header">
-            <div class="header-title-group">
-              <span class="card-badge bg-teal-light text-teal">Transcription</span>
-              <h2>Live Dialogue Transcript</h2>
+    <div id="dashboard-view" class="views-container">
+
+      <!-- DASHBOARD MAIN BODY -->
+      <main class="dashboard-grid">
+        <!-- LEFT SECTION: AUDIO RECORDING & TRANSCRIPT PANEL -->
+        <section class="dashboard-panel left-panel">
+          <div class="panel-card recording-card">
+            <div class="card-header">
+              <div class="header-title-group">
+                <span class="card-badge bg-primary-light text-primary">Capture</span>
+                <h2>Clinical Audio Recorder</h2>
+              </div>
+              <div class="recording-status-pill hidden" id="recording-active-pill">
+                <span class="status-dot red animate-pulse"></span>
+                <span class="status-text" id="recording-state-label">Recording</span>
+              </div>
             </div>
-            <div class="transcript-header-actions" style="display: flex; gap: 10px; align-items: center;">
-              <button id="btn-process-ai" class="btn btn-primary" disabled style="padding: 6px 12px; font-size: 0.72rem; border-radius: 6px; box-shadow: none;">
+
+            <!-- Dynamic Audio Visualization Panel -->
+            <div class="visualizer-container">
+              <canvas id="wave-canvas"></canvas>
+              <div class="visualizer-overlay" id="visualizer-overlay-text">
+                <div class="mic-circle">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v1a7 7 0 0 1-14 0v-1"/>
+                    <line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </div>
+                <p class="overlay-primary">Ready to record clinical encounter</p>
+                <p class="overlay-secondary">Click "Start" or load a demo scenario</p>
+              </div>
+            </div>
+
+            <!-- Consultation ID Display (Feature 1) -->
+            <div class="consultation-id-row">
+              <div class="consultation-id-label">Consultation ID</div>
+              <div class="consultation-id-value" id="dashboard-consultation-id">—</div>
+            </div>
+
+            <!-- Audio Metadata Controls -->
+            <div class="audio-meta-row">
+
+              <div class="meta-item">
+                <span class="meta-label">Duration</span>
+                <span class="meta-value" id="duration-display">00:00</span>
+              </div>
+              <div class="meta-divider"></div>
+              <div class="meta-item">
+                <span class="meta-label">Word Count</span>
+                <span class="meta-value" id="word-count-display">0 words</span>
+              </div>
+              <div class="meta-divider"></div>
+              <div class="meta-item">
+                <span class="meta-label">Input Source</span>
+                <span class="meta-value" id="input-source-display">Standard Mic</span>
+              </div>
+            </div>
+
+            <!-- Recording Control Buttons -->
+            <div class="recording-controls">
+              <button id="btn-start" class="btn btn-primary">
                 <span class="btn-icon">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
                 </span>
-                Process Transcript with AI
+                Start Recording
               </button>
-              <button id="btn-save-transcript" class="btn btn-text-action" disabled>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                Save Transcript
+              <button id="btn-stop" class="btn btn-danger" disabled>
+                <span class="btn-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                </span>
+                Stop Recording
               </button>
-            </div>
-          </div>
-
-          <!-- Scrollable Dialogue Transcript Area -->
-          <div class="transcript-display-container" id="transcript-container">
-            <div class="empty-transcript-placeholder" id="transcript-placeholder">
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-              <p>Click <strong>Start Recording</strong>, speak, then <strong>Stop Recording</strong>.<br>Your actual speech will be transcribed by local Whisper and displayed here.</p>
-            </div>
-            <div class="dialogue-list hidden" id="dialogue-list">
-              <!-- Populated with real Whisper transcript only -->
-            </div>
-          </div>
-
-          <!-- Debug Panel -->
-          <div class="debug-panel hidden" id="debug-panel">
-            <div class="debug-header">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-              <span>Whisper Debug Info</span>
-              <button id="debug-toggle" class="debug-toggle-btn">▶ Show Debug Info</button>
-            </div>
-            <div class="debug-content hidden" id="debug-content">
-              <div class="debug-row"><span class="debug-label">Audio File</span><span class="debug-value" id="debug-audio-file">—</span></div>
-              <div class="debug-row"><span class="debug-label">File Size</span><span class="debug-value" id="debug-audio-size">—</span></div>
-              <div class="debug-row"><span class="debug-label">Duration</span><span class="debug-value" id="debug-duration">—</span></div>
-              <div class="debug-row"><span class="debug-label">Language</span><span class="debug-value" id="debug-language">—</span></div>
-              <div class="debug-row debug-row-full"><span class="debug-label">Raw Response</span><pre class="debug-pre" id="debug-raw-response">—</pre></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- RIGHT SECTION: PATIENT INSIGHTS PANEL -->
-      <section class="dashboard-panel right-panel">
-        <div class="panel-card insights-card">
-          <div class="card-header">
-            <div class="header-title-group">
-              <span class="card-badge bg-indigo-light text-indigo">Insights</span>
-              <h2>Patient Insights Panel</h2>
-            </div>
-            <div class="insights-actions">
-              <button id="btn-edit-fields" class="btn btn-outline-small">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                <span>Edit Fields</span>
+              <button id="btn-upload" class="btn btn-outline">
+                <span class="btn-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                </span>
+                Upload Audio
               </button>
-              <button id="btn-export-pdf" class="btn btn-outline-small" disabled>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>Export Report</span>
-              </button>
+              <input type="file" id="audio-file-input" accept="audio/*" style="display: none;">
             </div>
-          </div>
 
-          <div class="insights-scroll-content">
-            <!-- Patient Demographics Info Cards -->
-            <div class="patient-profile-section">
-              <div class="patient-avatar-large">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
+            <!-- Dropzone Alert (visible temporarily during file dragover) -->
+            <div class="dropzone-hint" id="dropzone-hint-box">
+              <div class="dropzone-inner">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
                 </svg>
-              </div>
-              <div class="patient-fields-grid">
-                <div class="field-item">
-                  <label for="field-name">Patient Name</label>
-                  <input type="text" id="field-name" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
-                </div>
-                <div class="field-item">
-                  <label for="field-age">Age</label>
-                  <input type="text" id="field-age" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
-                </div>
-                <div class="field-item">
-                  <label for="field-gender">Gender</label>
-                  <input type="text" id="field-gender" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
-                </div>
-              </div>
-            </div>
-
-            <div class="divider"></div>
-
-            <!-- Chief Complaint & Symptoms -->
-            <div class="clinical-details-block">
-              <div class="field-item full-width">
-                <label for="field-complaint">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                  Chief Complaint
-                </label>
-                <textarea id="field-complaint" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
-              </div>
-
-              <div class="field-item full-width mt-15">
-                <label for="field-symptoms">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-                  Symptoms Identified
-                </label>
-                <textarea id="field-symptoms" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
-              </div>
-            </div>
-
-            <div class="divider"></div>
-
-            <!-- AI Generated Analysis: Summary & Impression -->
-            <div class="clinical-analysis-block">
-              <div class="analysis-section-card">
-                <div class="section-card-header">
-                  <div class="header-icon bg-primary-light">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                  </div>
-                  <h3>Clinical Summary</h3>
-                </div>
-                <div class="section-card-content">
-                  <textarea id="field-summary" class="editable-field text-area-field large" rows="4" readonly>Waiting for AI Analysis</textarea>
-                </div>
-              </div>
-
-              <div class="analysis-section-card mt-15">
-                <div class="section-card-header">
-                  <div class="header-icon bg-indigo-light">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                  </div>
-                  <h3>Clinical Impression & Plan</h3>
-                </div>
-                <div class="section-card-content">
-                  <textarea id="field-impression" class="editable-field text-area-field large" rows="5" readonly>Waiting for AI Analysis</textarea>
-                </div>
+                <h3>Drop Audio File Here</h3>
+                <p>Supports MP3, WAV, M4A up to 50MB</p>
               </div>
             </div>
           </div>
-        </div>
-      </section>
-    </main>
 
-    <!-- BOTTOM SECTION: AI ANALYSIS PROGRESS TIMELINE -->
-    <footer class="app-footer-timeline">
-      <div class="timeline-meta">
-        <div class="timeline-title-group">
-          <h3>AI Analysis Progress Timeline</h3>
-          <span class="timeline-status-indicator" id="timeline-global-status">Ready</span>
+          <!-- Live Transcript Card -->
+          <div class="panel-card transcript-card">
+            <div class="card-header">
+              <div class="header-title-group">
+                <span class="card-badge bg-teal-light text-teal">Transcription</span>
+                <h2>Live Dialogue Transcript</h2>
+              </div>
+              <div class="transcript-header-actions" style="display: flex; gap: 10px; align-items: center;">
+                <button id="btn-process-ai" class="btn btn-primary" disabled style="padding: 6px 12px; font-size: 0.72rem; border-radius: 6px; box-shadow: none;">
+                  <span class="btn-icon">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+                  </span>
+                  Process Transcript with AI
+                </button>
+                <button id="btn-save-transcript" class="btn btn-text-action" disabled>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  Save Transcript
+                </button>
+              </div>
+            </div>
+
+            <!-- Scrollable Dialogue Transcript Area -->
+            <div class="transcript-display-container" id="transcript-container">
+              <div class="empty-transcript-placeholder" id="transcript-placeholder">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+                <p>Click <strong>Start Recording</strong>, speak, then <strong>Stop Recording</strong>.<br>Your actual speech will be transcribed by local Whisper and displayed here.</p>
+              </div>
+              <div class="dialogue-list hidden" id="dialogue-list">
+                <!-- Populated with real Whisper transcript only -->
+              </div>
+            </div>
+
+            <!-- Debug Panel -->
+            <div class="debug-panel hidden" id="debug-panel">
+              <div class="debug-header">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span>Whisper Debug Info</span>
+                <button id="debug-toggle" class="debug-toggle-btn">▶ Show Debug Info</button>
+              </div>
+              <div class="debug-content hidden" id="debug-content">
+                <div class="debug-row"><span class="debug-label">Audio File</span><span class="debug-value" id="debug-audio-file">—</span></div>
+                <div class="debug-row"><span class="debug-label">File Size</span><span class="debug-value" id="debug-audio-size">—</span></div>
+                <div class="debug-row"><span class="debug-label">Duration</span><span class="debug-value" id="debug-duration">—</span></div>
+                <div class="debug-row"><span class="debug-label">Language</span><span class="debug-value" id="debug-language">—</span></div>
+                <div class="debug-row debug-row-full"><span class="debug-label">Raw Response</span><pre class="debug-pre" id="debug-raw-response">—</pre></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT SECTION: PATIENT INSIGHTS PANEL -->
+        <section class="dashboard-panel right-panel">
+          <div class="panel-card insights-card">
+            <div class="card-header">
+              <div class="header-title-group">
+                <span class="card-badge bg-indigo-light text-indigo">Insights</span>
+                <h2>Patient Insights Panel</h2>
+              </div>
+              <div class="insights-actions">
+                <button id="btn-edit-fields" class="btn btn-outline-small">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  <span>Edit Fields</span>
+                </button>
+                <button id="btn-export-pdf" class="btn btn-outline-small" disabled>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Export Report</span>
+                </button>
+                <button id="btn-save-consultation" class="btn btn-outline-small" disabled>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h11l5 5v9a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 5v4h8"/></svg>
+                  <span>💾 Save Consultation</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="insights-scroll-content">
+              <div id="editing-consultation-badge" class="editing-consultation-badge hidden">Editing Consultation: —</div>
+              <!-- Patient Demographics Info Cards -->
+              <div class="patient-profile-section">
+                <div class="patient-avatar-large">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                </div>
+                <div class="patient-fields-grid">
+                  <div class="field-item">
+                    <label for="field-name">Patient Name</label>
+                    <input type="text" id="field-name" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
+                  </div>
+                  <div class="field-item">
+                    <label for="field-age">Age</label>
+                    <input type="text" id="field-age" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
+                  </div>
+                  <div class="field-item">
+                    <label for="field-gender">Gender</label>
+                    <input type="text" id="field-gender" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
+                  </div>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <!-- Chief Complaint & Symptoms -->
+              <div class="clinical-details-block">
+                <div class="field-item full-width">
+                  <label for="field-complaint">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    Chief Complaint
+                  </label>
+                  <textarea id="field-complaint" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
+                </div>
+
+                <div class="field-item full-width mt-15">
+                  <label for="field-symptoms">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                    Symptoms Identified
+                  </label>
+                  <textarea id="field-symptoms" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
+                </div>
+
+                <div class="field-item full-width mt-15">
+                  <label for="field-duration">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                    Duration
+                  </label>
+                  <textarea id="field-duration" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
+                </div>
+
+                <div class="field-item full-width mt-15">
+                  <label for="field-medical-history">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8"/><path d="M7 20h10"/><path d="M12 3v4"/></svg>
+                    Medical History
+                  </label>
+                  <textarea id="field-medical-history" class="editable-field text-area-field" rows="3" placeholder="Waiting for AI..." readonly></textarea>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <!-- AI Generated Analysis: Summary & Impression -->
+              <div class="clinical-analysis-block">
+                <div class="analysis-section-card">
+                  <div class="section-card-header">
+                    <div class="header-icon bg-primary-light">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                    </div>
+                    <h3>Clinical Summary</h3>
+                  </div>
+                  <div class="section-card-content">
+                    <textarea id="field-summary" class="editable-field text-area-field large" rows="4" readonly>Waiting for AI Analysis</textarea>
+                  </div>
+                </div>
+
+                <!-- Medication Recommendations (separate card below Clinical Summary) -->
+                <div class="analysis-section-card mt-15">
+                  <!-- Editable hidden storage for medicines -->
+                  <textarea id="field-medicines" class="editable-field text-area-field" rows="5" placeholder="Waiting for AI Analysis" readonly style="display:none;"></textarea>
+
+                  <div class="section-card-header">
+                    <div class="header-icon bg-teal-light">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 14a2 2 0 0 0 4 0"/><path d="M12 2v4"/><path d="M19.4 5.6 17.2 7.8"/><path d="M4.6 5.6 6.8 7.8"/><path d="M7 13v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-5"/><path d="M8 11h8"/></svg>
+                    </div>
+                    <h3>AI Suggested Medicines</h3>
+                  </div>
+                  <div class="section-card-content">
+                    <div class="med-rec-status" id="med-rec-status">Waiting for AI Analysis</div>
+                    <div class="med-rec-disclaimer" id="med-rec-disclaimer">
+                      <strong>Disclaimer:</strong> AI-generated recommendations are for informational purposes only and are not a medical prescription. Always consult a qualified healthcare professional before taking any medication.
+                    </div>
+                    <div class="med-rec-list" id="med-rec-list"></div>
+                  </div>
+                </div>
+
+                <div class="analysis-section-card mt-15">
+                  <div class="section-card-header">
+                    <div class="header-icon bg-indigo-light">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    </div>
+                    <h3>Clinical Impression & Plan</h3>
+                  </div>
+                  <div class="section-card-content">
+                    <textarea id="field-impression" class="editable-field text-area-field large" rows="5" readonly>Waiting for AI Analysis</textarea>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- BOTTOM SECTION: AI ANALYSIS PROGRESS TIMELINE -->
+      <footer class="app-footer-timeline">
+        <div class="timeline-meta">
+          <div class="timeline-title-group">
+            <h3>AI Analysis Progress Timeline</h3>
+            <span class="timeline-status-indicator" id="timeline-global-status">Ready</span>
+          </div>
+          <div class="timeline-percentage-badge" id="timeline-percentage">0%</div>
         </div>
-        <div class="timeline-percentage-badge" id="timeline-percentage">0%</div>
-      </div>
-      
-      <div class="timeline-visual-track">
-        <!-- Progress Fill Line -->
-        <div class="timeline-progress-bar-fill" id="timeline-progress-fill" style="width: 0%;"></div>
         
-        <!-- Timeline Step 1 -->
-        <div class="timeline-step pending" id="step-audio">
-          <div class="step-node">
-            <span class="step-number">1</span>
-            <span class="step-checkmark">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            </span>
+        <div class="timeline-visual-track">
+          <div class="timeline-progress-bar-fill" id="timeline-progress-fill" style="width: 0%;"></div>
+          
+          <div class="timeline-step pending" id="step-audio">
+            <div class="step-node">
+              <span class="step-number">1</span>
+              <span class="step-checkmark">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+            </div>
+            <div class="step-label-group">
+              <span class="step-title">Audio Captured</span>
+              <span class="step-status">Pending</span>
+            </div>
           </div>
-          <div class="step-label-group">
-            <span class="step-title">Audio Captured</span>
-            <span class="step-status">Pending</span>
+
+          <div class="timeline-step pending" id="step-transcript">
+            <div class="step-node">
+              <span class="step-number">2</span>
+              <span class="step-checkmark">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+            </div>
+            <div class="step-label-group">
+              <span class="step-title">Transcript Generated</span>
+              <span class="step-status">Pending</span>
+            </div>
+          </div>
+
+          <div class="timeline-step pending" id="step-extraction">
+            <div class="step-node">
+              <span class="step-number">3</span>
+              <span class="step-checkmark">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+            </div>
+            <div class="step-label-group">
+              <span class="step-title">Information Extracted</span>
+              <span class="step-status">Pending</span>
+            </div>
+          </div>
+
+          <div class="timeline-step pending" id="step-summary">
+            <div class="step-node">
+              <span class="step-number">4</span>
+              <span class="step-checkmark">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+            </div>
+            <div class="step-label-group">
+              <span class="step-title">Summary Generated</span>
+              <span class="step-status">Pending</span>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- PLACEHOLDER VIEWS (Phase 1 UI only) -->
+    <div id="new-consultation-view" class="views-container view hidden">
+      <div class="placeholder-view">
+        <div class="placeholder-card">
+          <div class="placeholder-title">New Consultation</div>
+          <div class="placeholder-separator">--------------------------------</div>
+          <div class="placeholder-body">🚧 Coming Soon</div>
+          <div class="placeholder-body" style="margin-top: 10px;">This module will allow doctors to create a new patient consultation.</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="consultation-history-view" class="views-container view hidden">
+      <div class="consultation-history-container">
+        <div class="history-header">
+          <div class="history-title-group">
+            <div class="history-badge">Consultation History</div>
+            <h2>Completed Consultations</h2>
+
+          </div>
+          <div class="history-toolbar">
+            <div class="history-search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input id="history-search" type="text" placeholder="Search by Patient Name or Consultation ID" />
+            </div>
+            <div class="history-filters" role="tablist" aria-label="Consultation Filters">
+              <button type="button" class="history-filter active" data-filter="all" role="tab" aria-selected="true">All</button>
+              <button type="button" class="history-filter" data-filter="today" role="tab" aria-selected="false">Today</button>
+              <button type="button" class="history-filter" data-filter="completed" role="tab" aria-selected="false">Completed</button>
+            </div>
           </div>
         </div>
 
-        <!-- Timeline Step 2 -->
-        <div class="timeline-step pending" id="step-transcript">
-          <div class="step-node">
-            <span class="step-number">2</span>
-            <span class="step-checkmark">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            </span>
-          </div>
-          <div class="step-label-group">
-            <span class="step-title">Transcript Generated</span>
-            <span class="step-status">Pending</span>
+        <div class="history-list" id="history-list" aria-live="polite"></div>
+        <div class="history-empty" id="history-empty">
+          <div class="history-empty-icon">🩺</div>
+          <div class="history-empty-title">No consultations found</div>
+          <div class="history-empty-sub">Complete an encounter to see it here.</div>
+        </div>
+      </div>
+    </div>
+
+
+    <div id="patients-view" class="views-container view hidden">
+      <div class="placeholder-view">
+        <div class="placeholder-card">
+          <div class="placeholder-title">Patients</div>
+          <div class="placeholder-separator">--------------------------------</div>
+          <div class="placeholder-body">🚧 Coming Soon</div>
+          <div class="placeholder-body" style="margin-top: 10px;">This module will manage patient records and consultation details.</div>
+        </div>
+      </div>
+    </div>
+
+<div id="settings-view" class="views-container view hidden">
+      <div class="settings-container">
+        <div class="settings-scroll" id="settings-scroll">
+
+        <div class="settings-header">
+
+          <div class="settings-title-group">
+            <div class="history-badge">⚙ Settings</div>
+            <h2>Application Preferences</h2>
           </div>
         </div>
 
-        <!-- Timeline Step 3 -->
-        <div class="timeline-step pending" id="step-extraction">
-          <div class="step-node">
-            <span class="step-number">3</span>
-            <span class="step-checkmark">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            </span>
-          </div>
-          <div class="step-label-group">
-            <span class="step-title">Information Extracted</span>
-            <span class="step-status">Pending</span>
-          </div>
-        </div>
+        <form id="settings-form" class="settings-form" autocomplete="off">
+          <div class="settings-cards">
+            <section class="settings-card">
+              <div class="settings-card-header">
+                <div class="settings-card-icon bg-primary-light">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 13V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7"/>
+                    <path d="M9 21h6"/>
+                    <path d="M5 10h14"/>
+                    <path d="M12 10v6"/>
+                  </svg>
+                </div>
+                <h3>🏥 Hospital Information</h3>
+              </div>
+              <div class="settings-card-body">
+                <div class="settings-grid">
+                  <div class="field-item full-width">
+                    <label for="setting-hospital-name">Hospital Name</label>
+                    <input type="text" id="setting-hospital-name" class="editable-field" placeholder="e.g., ABC Multi Specialty Hospital" />
+                  </div>
+                  <div class="field-item full-width">
+                    <label for="setting-doctor-name">Doctor Name</label>
+                    <input type="text" id="setting-doctor-name" class="editable-field" placeholder="e.g., Dr. Jennifer Vance" />
+                  </div>
+                  <div class="field-item full-width">
+                    <label for="setting-department">Department</label>
+                    <input type="text" id="setting-department" class="editable-field" placeholder="e.g., General Medicine" />
+                  </div>
+                </div>
+              </div>
+            </section>
 
-        <!-- Timeline Step 4 -->
-        <div class="timeline-step pending" id="step-summary">
-          <div class="step-node">
-            <span class="step-number">4</span>
-            <span class="step-checkmark">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            </span>
+            <section class="settings-card">
+              <div class="settings-card-header">
+                <div class="settings-card-icon bg-teal-light">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 12h20" />
+                    <path d="M12 2v20" />
+                    <rect x="4" y="4" width="16" height="16" rx="2" />
+                  </svg>
+                </div>
+                <h3>👨‍⚕️ Consultation Preferences</h3>
+              </div>
+              <div class="settings-card-body">
+                <div class="settings-grid">
+                  <div class="field-item full-width">
+                    <label for="setting-language">Language</label>
+                    <select id="setting-language" class="editable-field">
+                      <option value="en">English</option>
+                      <option value="hi">Hindi</option>
+                      <option value="te">Telugu</option>
+                    </select>
+                  </div>
+
+                  <div class="field-item full-width">
+                    <label for="setting-default-consultation-type">Default Consultation Type</label>
+                    <input type="text" id="setting-default-consultation-type" class="editable-field" placeholder="e.g., General Medicine" />
+                  </div>
+
+                  <div class="field-item full-width">
+                    <label class="checkbox-row">
+                      <input type="checkbox" id="setting-enable-med-suggestions" />
+                      Enable Medication Suggestions
+                    </label>
+                  </div>
+
+                  <div class="field-item full-width">
+                    <label class="checkbox-row">
+                      <input type="checkbox" id="setting-show-medical-disclaimer" />
+                      Show Medical Disclaimer
+                    </label>
+                  </div>
+
+                  <!-- keep theme (existing functionality) -->
+                  <div class="field-item full-width">
+                    <label for="setting-theme">Theme</label>
+                    <select id="setting-theme" class="editable-field">
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-card-header">
+                <div class="settings-card-icon bg-indigo-light">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <path d="M14 2v6h6" />
+                    <path d="M8 13h8" />
+                    <path d="M8 17h6" />
+                  </svg>
+                </div>
+                <h3>📄 Report Settings</h3>
+              </div>
+              <div class="settings-card-body">
+                <div class="settings-grid">
+                  <div class="field-item full-width">
+                    <label class="checkbox-row"><input type="checkbox" id="setting-report-hospital-name" /> Show Hospital Name</label>
+                  </div>
+                  <div class="field-item full-width">
+                    <label class="checkbox-row"><input type="checkbox" id="setting-report-doctor-name" /> Show Doctor Name</label>
+                  </div>
+                  <div class="field-item full-width">
+                    <label class="checkbox-row"><input type="checkbox" id="setting-report-department" /> Show Department</label>
+                  </div>
+                  <div class="field-item full-width">
+                    <label class="checkbox-row"><input type="checkbox" id="setting-report-consultation-id" /> Show Consultation ID</label>
+                  </div>
+                  <div class="field-item full-width">
+                    <label class="checkbox-row"><input type="checkbox" id="setting-report-include-date-time" /> Show Generated Date & Time</label>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-card-header">
+                <div class="settings-card-icon bg-indigo-light">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                </div>
+                <h3>🔔 Preferences</h3>
+              </div>
+              <div class="settings-card-body">
+                <div class="settings-grid">
+                  <div class="field-item full-width">
+                    <label class="checkbox-row"><input type="checkbox" id="setting-notif-show-success" /> Show Success Notifications</label>
+                  </div>
+                  <div class="field-item full-width">
+                    <label class="checkbox-row"><input type="checkbox" id="setting-notif-confirm-before-delete" /> Confirm Before Delete</label>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-card-header">
+                <div class="settings-card-icon bg-primary-light">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 6h18" />
+                    <path d="M8 6V4h8v2" />
+                    <path d="M19 6l-1 14H6L5 6" />
+                    <path d="M10 11v6" />
+                    <path d="M14 11v6" />
+                  </svg>
+                </div>
+                <h3>🔄 Data Management</h3>
+              </div>
+              <div class="settings-card-body">
+                <div class="settings-grid">
+                  <div class="field-item full-width">
+                    <button type="button" id="btn-clear-history" class="btn btn-outline" style="width:100%;">🗑 Clear Consultation History</button>
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
-          <div class="step-label-group">
-            <span class="step-title">Summary Generated</span>
-            <span class="step-status">Pending</span>
+
+          </div>
+
+          <div class="settings-actions" aria-label="Settings actions">
+            <button type="button" id="btn-save-settings" class="btn btn-primary">💾 Save Settings</button>
+            <button type="button" id="btn-reset-settings" class="btn btn-outline">↺ Reset Settings</button>
+          </div>
+
+        </form>
+        </div>
+      </div>
+    </div>
+
+
+
+
+
+    <!-- Consultation Details Modal (Feature 3) -->
+    <div id="consultation-details-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-overlay" data-action="close-modal"></div>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="consultation-details-title">
+        <div class="modal-header">
+          <h3 id="consultation-details-title">Consultation Details</h3>
+          <button type="button" class="btn btn-outline-small" data-action="close-modal">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="details-grid">
+            <div class="details-item"><div class="details-label">Consultation ID</div><div class="details-value" id="details-consultation-id">—</div></div>
+            <div class="details-item"><div class="details-label">Patient Name</div><div class="details-value" id="details-patient-name">—</div></div>
+            <div class="details-item"><div class="details-label">Age</div><div class="details-value" id="details-patient-age">—</div></div>
+            <div class="details-item"><div class="details-label">Gender</div><div class="details-value" id="details-patient-gender">—</div></div>
+            <div class="details-item"><div class="details-label">Chief Complaint</div><div class="details-value content" id="details-chief-complaint">—</div></div>
+            <div class="details-item"><div class="details-label">Symptoms</div><div class="details-value content" id="details-symptoms">—</div></div>
+            <div class="details-item"><div class="details-label">Medical History</div><div class="details-value content" id="details-medical-history">—</div></div>
+            <div class="details-item"><div class="details-label">Clinical Summary</div><div class="details-value content" id="details-clinical-summary">—</div></div>
+            <div class="details-item"><div class="details-label">Clinical Impression</div><div class="details-value content" id="details-clinical-impression">—</div></div>
+            <div class="details-item"><div class="details-label">Suggested Medicines</div><div class="details-value content" id="details-suggested-medicines">—</div></div>
+            <div class="details-item"><div class="details-label">Doctor Name</div><div class="details-value" id="details-doctor-name">—</div></div>
+            <div class="details-item"><div class="details-label">Department</div><div class="details-value" id="details-department">—</div></div>
+            <div class="details-item"><div class="details-label">Date</div><div class="details-value" id="details-date">—</div></div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-primary" id="btn-details-view-report">View Report</button>
+            <button type="button" class="btn btn-outline-small" id="btn-details-edit">Edit</button>
+            <button type="button" class="btn btn-danger" id="btn-details-delete">Delete</button>
           </div>
         </div>
       </div>
-    </footer>
+    </div>
+
+
+    <!-- Notification Toast (owned by existing app.js) -->
+    <div class="toast" id="toast-message"></div>
   </div>
 
-  <!-- Notification Toast -->
-  <div class="toast" id="toast-message"></div>
+  <!-- Minimal Phase-1 Navigation UI Script (does not depend on app.js) -->
+  <script>
+    (function () {
+      const navItems = document.querySelectorAll('.nav-item[data-view]');
+      const views = {
+        'dashboard-view': document.getElementById('dashboard-view'),
+        'new-consultation-view': document.getElementById('new-consultation-view'),
+        'consultation-history-view': document.getElementById('consultation-history-view'),
+        'patients-view': document.getElementById('patients-view'),
+        'settings-view': document.getElementById('settings-view')
+      };
 
-  <!-- Core Scripts -->
+      function showView(viewKey) {
+        Object.keys(views).forEach(k => {
+          if (!views[k]) return;
+          views[k].classList.toggle('hidden', k !== viewKey);
+        });
+
+        navItems.forEach(btn => {
+          const active = btn.getAttribute('data-view') === viewKey;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+      }
+
+      navItems.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const viewKey = btn.getAttribute('data-view');
+          if (!viewKey) return;
+          showView(viewKey);
+        });
+      });
+
+      // Dashboard selected by default (already matches initial HTML classes)
+      showView('dashboard-view');
+    })();
+  </script>
+
+  <!-- Core Scripts (existing functionality) -->
   <script src="scenarios.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
+

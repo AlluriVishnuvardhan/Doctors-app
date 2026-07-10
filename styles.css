@@ -44,7 +44,10 @@
 
   /* Sizing constants */
   --header-height: 80px;
-  --footer-height: 140px;
+  --nav-height: 64px;
+  --footer-height: 90px;
+
+
 }
 
 /* Hidden Utility Class */
@@ -70,6 +73,143 @@ body {
   display: flex;
   flex-direction: column;
 }
+
+/* Phase 1: Navigation View Containers */
+.app-nav {
+  background-color: var(--card-bg);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+  height: var(--nav-height);
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+  z-index: 9;
+}
+
+.nav-inner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.nav-menu {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+  flex-wrap: nowrap; /* keep exact alignment across view switches */
+}
+
+.nav-item {
+  /* lock sizing to avoid width changes during view toggles */
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 220px;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background-color: rgba(248, 250, 252, 0.65);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-weight: var(--fw-semibold);
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  user-select: none;
+}
+
+
+.nav-item svg {
+  color: currentColor;
+}
+
+.nav-item:hover {
+  transform: translateY(-1px);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: var(--primary);
+  background-color: var(--primary-light);
+}
+
+.nav-item:active {
+  transform: translateY(0);
+}
+
+.nav-item.active {
+  color: white;
+  background-color: var(--primary);
+  border-color: var(--primary);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.18);
+}
+
+.nav-item.active:hover {
+  background-color: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: white;
+}
+
+/* View Containers */
+.views-container {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.view {
+  width: 100%;
+  height: 100%;
+}
+
+.view.hidden {
+  display: none !important;
+}
+
+.placeholder-view {
+  height: 100%;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.placeholder-card {
+  width: 100%;
+  max-width: 720px;
+  background: white;
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  box-shadow: var(--shadow-md);
+  padding: 26px;
+}
+
+.placeholder-title {
+  font-size: 1.25rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+
+.placeholder-separator {
+  color: rgba(37, 99, 235, 0.8);
+  font-weight: 700;
+  margin: 10px 0;
+  letter-spacing: 0.02em;
+}
+
+.placeholder-body {
+  color: var(--text-secondary);
+  font-weight: var(--fw-medium);
+  line-height: 1.55;
+}
+
 
 /* Main Container Layout */
 .app-container {
@@ -242,9 +382,15 @@ body {
   gap: 24px;
   padding: 24px 28px;
   flex-grow: 1;
-  height: calc(100vh - var(--header-height) - var(--footer-height));
+  height: calc(100vh - var(--header-height) - var(--nav-height) - var(--footer-height));
   overflow: hidden;
 }
+
+.dashboard-panel {
+  height: 100%;
+}
+
+
 
 /* Common Panel Layouts */
 .dashboard-panel {
@@ -620,16 +766,141 @@ body {
 
 /* Transcript Card (Bottom Left) */
 .transcript-card {
-  flex-grow: 1;
+  flex: 1 1 auto;
   min-height: 0;
 }
 
 .transcript-display-container {
-  flex-grow: 1;
+  flex: 1 1 auto;
   padding: 20px;
-  overflow-y: auto;
+  overflow-y: auto; /* only transcript scroll */
+  min-height: 0;
+  height: 500px;
+  max-height: 500px;
+}
+
+
+/* Ensure both left transcript and right insights panels align perfectly in height */
+.left-panel {
   min-height: 0;
 }
+
+.right-panel {
+  min-height: 0;
+}
+
+/* Keep Patient Insights card height equal to left panel card height */
+.insights-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.insights-scroll-content {
+  flex: 1 1 auto;
+}
+
+/* Keep transcript + insights scroll regions as the only scrolling areas */
+.transcript-card,
+.insights-card {
+  flex: 1 1 auto;
+}
+
+/* Settings: make only content scrollable; header + nav fixed */
+.settings-container {
+  height: calc(100vh - var(--header-height) - var(--nav-height));
+  display: flex;
+  flex-direction: column;
+  padding: 18px 28px 22px 28px;
+  min-height: 0;
+}
+
+/* Only the settings content should scroll (not header/nav) */
+.settings-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto; /* only settings content scrolls */
+  padding-right: 6px;
+  position: relative;
+}
+
+/* Sticky footer inside settings scroll area */
+.settings-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: linear-gradient(to top, rgba(248, 250, 252, 0.98) 0%, rgba(248, 250, 252, 0.75) 55%, rgba(248, 250, 252, 0.0) 100%);
+  padding: 12px 0 8px 0;
+  margin-top: 18px;
+  border-top: 1px solid rgba(226, 232, 240, 0.65);
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+
+.settings-header {
+  padding: 0 0 14px 0;
+  flex: 0 0 auto;
+}
+
+
+#settings-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.settings-cards {
+  flex: 0 0 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* keep actions height stable; actual sticking handled later */
+.settings-actions {
+  flex: 0 0 auto;
+}
+
+
+
+/* Improve checkbox label spacing in Settings */
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: var(--fw-semibold);
+  color: var(--text-secondary);
+  padding: 8px 10px;
+  border-radius: 10px;
+  transition: background-color 0.15s ease;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  background: rgba(248, 250, 252, 0.35);
+}
+
+.checkbox-row input {
+  width: 16px;
+  height: 16px;
+}
+
+.checkbox-row:hover {
+  background-color: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.18);
+}
+
+/* More consistent spacing for settings actions */
+.settings-actions {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+
+
+
+
 
 .empty-transcript-placeholder {
   height: 100%;
@@ -889,7 +1160,9 @@ body {
 
 /* Right Panel - Insights Panel Styling */
 .insights-card {
+  flex: 1;
   height: 100%;
+  min-height: 0;
 }
 
 .insights-actions {
@@ -898,7 +1171,7 @@ body {
 }
 
 .insights-scroll-content {
-  flex-grow: 1;
+  flex: 1 1 auto;
   padding: 20px;
   overflow-y: auto;
   min-height: 0;
@@ -906,6 +1179,7 @@ body {
   flex-direction: column;
   gap: 20px;
 }
+
 
 /* Patient Profile Info Cards */
 .patient-profile-section {
@@ -945,6 +1219,7 @@ body {
 
 /* Form Fields */
 .field-item {
+
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1028,6 +1303,53 @@ body {
   background-color: white;
 }
 
+/* Medication Recommendations */
+.med-rec-status {
+  font-size: 0.82rem;
+  font-weight: var(--fw-semibold);
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.med-rec-disclaimer {
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  background: rgba(13,148,136,0.06);
+  border: 1px solid rgba(13,148,136,0.14);
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+
+.med-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.med-rec-item {
+  border: 1px solid var(--border-color);
+  background-color: rgba(248,250,252,0.6);
+  border-radius: 12px;
+  padding: 12px 12px;
+}
+
+.med-rec-item .med-rec-name {
+  font-size: 0.85rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.med-rec-item .med-rec-purpose {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+
 .section-card-header {
   padding: 10px 16px;
   background-color: rgba(248, 250, 252, 0.8);
@@ -1067,10 +1389,86 @@ body {
 /* Margins helper */
 .mt-15 { margin-top: 15px; }
 
+/* Settings Page Cards */
+.settings-container {
+  height: 100%;
+  padding: 22px 28px;
+}
+
+.settings-header {
+  padding: 0 0 18px 0;
+}
+
+.settings-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.settings-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-card {
+  background: white;
+  border: 1px solid var(--border-color);
+  border-radius: 16px; /* 12–16px requirement */
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+
+.settings-card-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-color);
+  background: rgba(248, 250, 252, 0.65);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+}
+
+.settings-card-header h3 {
+  font-size: 0.95rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.settings-card-body {
+  padding: 14px 16px 16px 16px;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 0;
+}
+
+/* Ensure sticky footer spacing is stable */
+#settings-form .settings-actions {
+  margin-top: 0;
+}
+
+
+
 /* BOTTOM SECTION: AI ANALYSIS PROGRESS TIMELINE */
 .app-footer-timeline {
-  height: var(--footer-height);
+
+  height: calc(var(--footer-height) * 0.96);
   background-color: var(--card-bg);
+
   border-top: 1px solid var(--border-color);
   padding: 16px 28px 24px 28px;
   display: flex;
@@ -1337,6 +1735,28 @@ body {
     height: auto;
   }
   
+  .app-nav {
+    height: auto;
+    padding: 12px 16px;
+  }
+
+  .nav-inner {
+    justify-content: flex-start;
+  }
+
+  .nav-menu {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .nav-item {
+    min-width: 180px;
+    max-width: none;
+  }
+
+  :root { --nav-height: 84px; }
+
+  
   .app-container {
     height: auto;
   }
@@ -1387,6 +1807,27 @@ body {
     padding: 16px;
     gap: 12px;
   }
+
+
+
+
+  :root { --nav-height: auto; }
+
+  .app-nav {
+    padding: 10px 12px;
+  }
+
+  .nav-menu {
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .nav-item {
+    width: 100%;
+    min-width: 0;
+  }
+
   
   .scenario-selector-container {
     width: 100%;
