@@ -290,6 +290,10 @@
 
             <div class="insights-scroll-content">
               <div id="editing-consultation-badge" class="editing-consultation-badge hidden">Editing Consultation: —</div>
+<!-- Hidden patient_id field for consultation save payload -->
+              <input type="hidden" id="field-patient-id" value="" />
+              <!-- Hidden phone field for consultation save payload -->
+              <input type="hidden" id="field-patient-phone" value="" />
               <!-- Patient Demographics Info Cards -->
               <div class="patient-profile-section">
                 <div class="patient-avatar-large">
@@ -473,14 +477,100 @@
       </footer>
     </div>
 
-    <!-- PLACEHOLDER VIEWS (Phase 1 UI only) -->
+    <!-- NEW CONSULTATION VIEW (Patient intake step only; recording/AI stays on Dashboard) -->
     <div id="new-consultation-view" class="views-container view hidden">
-      <div class="placeholder-view">
-        <div class="placeholder-card">
-          <div class="placeholder-title">New Consultation</div>
-          <div class="placeholder-separator">--------------------------------</div>
-          <div class="placeholder-body">🚧 Coming Soon</div>
-          <div class="placeholder-body" style="margin-top: 10px;">This module will allow doctors to create a new patient consultation.</div>
+      <div class="new-consultation-container">
+        <div class="nc-header">
+          <div class="nc-title-group">
+            <div class="history-badge">New Consultation</div>
+            <h2>Patient Intake</h2>
+            <p class="nc-subtitle">Search for an existing patient or add a new one, then continue to the Dashboard to record the consultation.</p>
+          </div>
+        </div>
+
+        <div class="nc-body">
+          <!-- SECTION 1: Search Existing Patient -->
+          <section class="nc-card">
+            <div class="nc-card-header">
+              <span class="card-badge bg-primary-light text-primary">Search</span>
+              <h3>Search Existing Patient</h3>
+            </div>
+            <div class="nc-card-body">
+              <div class="nc-search-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+<input type="text" id="nc-patient-search" placeholder="Search by Patient Name, Patient ID, or Phone Number..." autocomplete="off" />
+              </div>
+              <div class="nc-search-results" id="nc-search-results"></div>
+              <div class="nc-search-hint" id="nc-search-hint">Type at least 2 characters to search by Patient Name, Patient ID, or Phone Number. Or add a new patient below.</div>
+            </div>
+          </section>
+
+          <!-- OR DIVIDER -->
+          <div class="nc-or-divider">
+            <span class="nc-or-line"></span>
+            <span class="nc-or-text">OR</span>
+            <span class="nc-or-line"></span>
+          </div>
+
+          <!-- SECTION 2: Add New Patient + Patient Details + Continue -->
+          <section class="nc-card" id="nc-add-card">
+            <div class="nc-card-header">
+              <span class="card-badge bg-teal-light text-teal">New</span>
+              <h3>Add New Patient / Patient Details</h3>
+            </div>
+            <div class="nc-card-body">
+              <div id="nc-add-fields">
+<div class="nc-form-grid">
+                  <div class="field-item nc-field">
+                    <label for="nc-patient-name">Patient Name</label>
+                    <input type="text" id="nc-patient-name" class="editable-field" placeholder="Full name" autocomplete="off" />
+                  </div>
+                  <div class="field-item nc-field">
+                    <label for="nc-patient-phone">Phone Number</label>
+                    <input type="tel" id="nc-patient-phone" class="editable-field" placeholder="e.g., 9876543210" autocomplete="off" />
+                  </div>
+                  <div class="field-item nc-field">
+                    <label for="nc-patient-age">Age</label>
+                    <input type="number" id="nc-patient-age" class="editable-field" placeholder="e.g., 34" min="0" max="120" />
+                  </div>
+                  <div class="field-item nc-field">
+                    <label for="nc-patient-gender">Gender</label>
+                    <select id="nc-patient-gender" class="editable-field">
+                      <option value="" disabled selected>Select gender</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Selected existing patient banner (shown when a search result is picked) -->
+              <div class="nc-selected-patient hidden" id="nc-selected-banner">
+                <div class="nc-selected-avatar">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                </div>
+                <div class="nc-selected-info">
+                  <div class="nc-selected-name" id="nc-selected-name">—</div>
+                  <div class="nc-selected-meta" id="nc-selected-meta">—</div>
+                </div>
+                <button type="button" class="btn btn-outline-small" id="nc-clear-selection">✕ Clear</button>
+              </div>
+
+              <div class="nc-continue-row">
+                <button type="button" class="btn btn-primary nc-continue-btn" id="nc-continue-btn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                  Continue to Consultation
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -519,13 +609,157 @@
     </div>
 
 
+<!-- PATIENTS VIEW (Patient Management Module) -->
     <div id="patients-view" class="views-container view hidden">
-      <div class="placeholder-view">
-        <div class="placeholder-card">
-          <div class="placeholder-title">Patients</div>
-          <div class="placeholder-separator">--------------------------------</div>
-          <div class="placeholder-body">🚧 Coming Soon</div>
-          <div class="placeholder-body" style="margin-top: 10px;">This module will manage patient records and consultation details.</div>
+      <div class="patients-container">
+        <!-- Patients Header -->
+        <div class="patients-header">
+          <div class="patients-title-group">
+            <div class="history-badge">🩺 Patients</div>
+            <h2>Manage all registered patients.</h2>
+          </div>
+          <div class="patients-header-actions">
+            <button type="button" class="btn btn-primary" id="patients-add-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              Add Patient
+            </button>
+          </div>
+        </div>
+
+        <!-- Sticky Search Bar -->
+        <div class="patients-toolbar">
+          <div class="patients-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input type="text" id="patients-search" placeholder="Search by Patient ID, Patient Name, or Phone Number..." autocomplete="off" />
+          </div>
+          <div class="patients-count" id="patients-count">0 patients</div>
+        </div>
+
+        <!-- Loading spinner -->
+        <div class="patients-loading hidden" id="patients-loading">
+          <div class="spinner"></div>
+          <span>Loading patients...</span>
+        </div>
+
+        <!-- Patient Table -->
+        <div class="patients-table-wrap">
+          <table class="patients-table">
+            <thead>
+              <tr>
+                <th>Patient ID</th>
+                <th>Patient Name</th>
+                <th>Age</th>
+                <th>Gender</th>
+                <th>Phone Number</th>
+                <th>Total Consultations</th>
+                <th>Last Visit</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="patients-tbody">
+              <!-- Rendered by JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Empty state -->
+        <div class="patients-empty hidden" id="patients-empty">
+          <div class="patients-empty-icon">🩺</div>
+          <div class="patients-empty-title">No patients found.</div>
+          <div class="patients-empty-sub">Add a new patient to get started.</div>
+        </div>
+
+        <!-- Pagination -->
+        <div class="patients-pagination" id="patients-pagination">
+          <button type="button" class="patients-page-btn" id="patients-prev" disabled>‹ Prev</button>
+          <div class="patients-page-info" id="patients-page-info"></div>
+          <button type="button" class="patients-page-btn" id="patients-next" disabled>Next ›</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add/Edit Patient Modal -->
+    <div id="patient-form-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-overlay" data-action="close-patient-modal"></div>
+      <div class="modal-panel patient-form-panel" role="dialog" aria-modal="true" aria-labelledby="patient-form-title">
+        <div class="modal-header">
+          <h3 id="patient-form-title">Add Patient</h3>
+          <button type="button" class="btn btn-outline-small" data-action="close-patient-modal">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="patient-form-error hidden" id="patient-form-error"></div>
+          <div class="patient-form-body">
+            <input type="hidden" id="pf-patient-id" value="" />
+            <div class="field-item full-width">
+              <label for="pf-name">Patient Name</label>
+              <input type="text" id="pf-name" class="editable-field" placeholder="Full name" autocomplete="off" />
+            </div>
+            <div class="patient-form-grid">
+              <div class="field-item">
+                <label for="pf-age">Age</label>
+                <input type="number" id="pf-age" class="editable-field" placeholder="e.g. 34" min="0" max="120" />
+              </div>
+              <div class="field-item">
+                <label for="pf-gender">Gender</label>
+                <select id="pf-gender" class="editable-field">
+                  <option value="" disabled selected>Select</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-item full-width">
+              <label for="pf-phone">Phone Number</label>
+              <input type="tel" id="pf-phone" class="editable-field" placeholder="e.g. 9876543210" maxlength="10" autocomplete="off" />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-primary" id="pf-save">💾 Save</button>
+            <button type="button" class="btn btn-outline-small" data-action="close-patient-modal">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- View Patient Drawer/Modal -->
+    <div id="patient-view-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-overlay" data-action="close-patient-view"></div>
+      <div class="modal-panel patient-view-panel" role="dialog" aria-modal="true" aria-labelledby="patient-view-title">
+        <div class="modal-header">
+          <h3 id="patient-view-title">Patient Details</h3>
+          <button type="button" class="btn btn-outline-small" data-action="close-patient-view">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="patient-view-hero">
+            <div class="patient-view-avatar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </div>
+            <div>
+              <div class="patient-view-name" id="pv-name">—</div>
+              <div class="patient-view-id" id="pv-id">—</div>
+            </div>
+          </div>
+          <div class="details-grid">
+            <div class="details-item"><div class="details-label">Patient ID</div><div class="details-value" id="pv-patient-id">—</div></div>
+            <div class="details-item"><div class="details-label">Patient Name</div><div class="details-value" id="pv-patient-name">—</div></div>
+            <div class="details-item"><div class="details-label">Age</div><div class="details-value" id="pv-age">—</div></div>
+            <div class="details-item"><div class="details-label">Gender</div><div class="details-value" id="pv-gender">—</div></div>
+            <div class="details-item"><div class="details-label">Phone Number</div><div class="details-value" id="pv-phone">—</div></div>
+            <div class="details-item"><div class="details-label">Registered Date</div><div class="details-value" id="pv-registered">—</div></div>
+            <div class="details-item"><div class="details-label">Total Consultations</div><div class="details-value" id="pv-total">—</div></div>
+            <div class="details-item"><div class="details-label">Last Consultation Date</div><div class="details-value" id="pv-last-visit">—</div></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-primary" id="pv-view-history">View Consultation History</button>
+            <button type="button" class="btn btn-outline-small" id="pv-start-consultation">Start New Consultation</button>
+          </div>
         </div>
       </div>
     </div>
@@ -649,7 +883,7 @@
                   </div>
                   <div class="field-item full-width">
                     <label class="checkbox-row"><input type="checkbox" id="setting-report-department" /> Show Department</label>
-                  </div>
+                  </div> 
                   <div class="field-item full-width">
                     <label class="checkbox-row"><input type="checkbox" id="setting-report-consultation-id" /> Show Consultation ID</label>
                   </div>
@@ -795,6 +1029,9 @@
 
       // Dashboard selected by default (already matches initial HTML classes)
       showView('dashboard-view');
+
+      // Expose globally so app.js can navigate to the Dashboard (e.g. Continue button).
+      window.__showView = showView;
     })();
   </script>
 

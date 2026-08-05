@@ -1,4 +1,4 @@
-    // AI Clinical Assistant — Real Whisper Transcription
+      // AI Clinical Assistant — Real Whisper Transcription
 // All transcripts come exclusively from recorded microphone audio via local Whisper.
 // No mock, hardcoded, or fallback dialogue is ever generated.
 
@@ -74,12 +74,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const debugLanguage    = document.getElementById("debug-language");
   const debugRawResponse = document.getElementById("debug-raw-response");
 
-  // ── App State ───────────────────────────────────────────────────────────────
+// ── App State ───────────────────────────────────────────────────────────────
   let isRecording           = false;
   let isEditing             = false;
   let pendingAIPatientData  = null;   // holds scenario data when scenario is selected
   let currentTranscriptText = "";     // raw transcript string from Whisper
   let currentUtterances = [];          // [{ speaker: 'Doctor'|'Patient', text: '...' }, ...]
+
+  // Persistent current patient selected from New Consultation (or prefilled).
+  // This is the single source of truth for patient identity throughout the
+  // workflow: New Consultation -> Dashboard -> Save -> History -> Patients -> Report.
+  let currentPatient = null;
 
 
   // Recording state
@@ -311,10 +316,9 @@ document.addEventListener("DOMContentLoaded", () => {
     dialogueList.classList.add("hidden");
     transcriptPlaceholder.classList.remove("hidden");
 
-    // Reset fields
-    fieldName.value       = "";
-    fieldAge.value        = "";
-    fieldGender.value     = "";
+// Preserve patient identity fields (Patient ID, Name, Age, Gender, Phone)
+    // so a selected patient persists across recording/upload/AI processing.
+    // Only clear medical + transcript state here.
     fieldComplaint.value  = "";
     fieldSymptoms.value   = "";
     fieldDuration.value   = "";
@@ -771,8 +775,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-  function getCurrentDashboardConsultationDraft() {
+function getCurrentDashboardConsultationDraft() {
+    const patientIdEl = document.getElementById("field-patient-id");
+    const patientPhoneEl = document.getElementById("field-patient-phone");
     return {
+      patientId: patientIdEl ? patientIdEl.value : "",
+      patientPhone: patientPhoneEl ? patientPhoneEl.value : "",
       patientName: fieldName.value,
       age: fieldAge.value,
       gender: fieldGender.value,
@@ -878,8 +886,11 @@ async function onClickSaveConsultation() {
       return;
     }
 
-    const isEditing = !!currentEditingConsultationId;
-    const consultationId = isEditing ? currentEditingConsultationId : buildConsultationId();
+// Always create a NEW consultation record on Save. Patient identity comes
+    // from the persistent currentPatient (or the hidden dashboard fields), and
+    // a fresh unique Consultation ID is generated each time.
+    const consultationId = buildConsultationId();
+    currentEditingConsultationId = null;
 
     const settings = loadSettings();
     const doctorName = settings && settings.doctorName ? settings.doctorName : "";
@@ -889,9 +900,11 @@ async function onClickSaveConsultation() {
     const nowIso = new Date().toISOString();
     const consultationDate = nowIso;
 
-    // Ensure ALL required backend fields exist and are never null/undefined.
-    const payload = {
+// Ensure ALL required backend fields exist and are never null/undefined.
+const payload = {
       consultation_id: consultationId || "",
+      patient_id: draft.patientId ?? "",
+      phone: draft.patientPhone ?? "",
       patient_name: draft.patientName ?? "",
       age: draft.age ?? "",
       gender: draft.gender ?? "",
@@ -1055,14 +1068,23 @@ async function onClickSaveConsultation() {
   }
 
 
-  function buildConsultationId() {
+function buildConsultationId() {
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, "0");
     const d = String(now.getDate()).padStart(2, "0");
-    const existing = getConsultationHistory();
-    const seq = String(existing.length + 1).padStart(5, "0");
-    return `CONS-${y}${m}${d}-${seq}`;
+    const datePrefix = `CONS-${y}${m}${d}-`;
+
+    // Count how many consultations already exist today (from backend + session)
+    // so the daily sequence is unique even when multiple saves happen in one day.
+    const existing = getConsultationHistory() || [];
+    const todayCount = existing.filter(c => {
+      const id = (c && (c.consultationId || c.consultation_id)) || "";
+      return String(id).startsWith(datePrefix);
+    }).length;
+
+    const seq = String(todayCount + 1).padStart(5, "0");
+    return `${datePrefix}${seq}`;
   }
 
   function isSameLocalDate(a, b) {
@@ -1794,10 +1816,9 @@ async function onClickSaveConsultation() {
       animateProgressFill(50, 75, 1500, () => {
         updateTimelineStep(stepExtraction, "completed", "Done");
 
-        // Populate demographics
-        fieldName.value      = data.patientName  || "";
-        fieldAge.value       = data.age          || "";
-        fieldGender.value    = data.gender       || "";
+// Populate medical fields only. Patient demographics (Name/Age/Gender)
+        // are preserved from the New Consultation selection and are never
+        // overwritten by AI extraction.
         fieldComplaint.value = data.chiefComplaint || "";
         fieldSymptoms.value  = data.symptoms     || "";
         fieldDuration.value  = data.duration     || "";
@@ -1805,7 +1826,7 @@ async function onClickSaveConsultation() {
 
 
         // Highlight filled fields
-        [fieldName, fieldAge, fieldGender, fieldComplaint, fieldSymptoms, fieldDuration, fieldMedicalHistory].forEach(el => {
+        [fieldComplaint, fieldSymptoms, fieldDuration, fieldMedicalHistory].forEach(el => {
           el.style.backgroundColor = "rgba(37,99,235,0.08)";
           setTimeout(() => el.style.backgroundColor = "", 800);
         });
@@ -2671,9 +2692,708 @@ async function onClickSaveConsultation() {
     }
   })();
 
-  // Ensure dashboard consultation id reflects current editing consultation
+// Ensure dashboard consultation id reflects current editing consultation
   syncDashboardConsultationId();
 
   // Initial history render
   if (typeof renderConsultationHistory === "function") renderConsultationHistory();
+
+  // ══════════════════════════════════════════════════════════════════════
+  // NEW CONSULTATION PAGE (patient intake step only)
+  // ──────────────────────────────────────────────────────────────────────
+  // This page ONLY prepares a consultation. Recording / AI / Save remain
+  // on the Dashboard. Do NOT duplicate the Dashboard workflow here.
+  // ══════════════════════════════════════════════════════════════════════
+  (function initNewConsultation() {
+    const searchInput   = document.getElementById("nc-patient-search");
+    const searchResults = document.getElementById("nc-search-results");
+    const searchHint    = document.getElementById("nc-search-hint");
+
+    const nameInput   = document.getElementById("nc-patient-name");
+    const ageInput    = document.getElementById("nc-patient-age");
+    const genderInput = document.getElementById("nc-patient-gender");
+    const phoneInput  = document.getElementById("nc-patient-phone");
+
+    const selectedBanner = document.getElementById("nc-selected-banner");
+    const selectedNameEl = document.getElementById("nc-selected-name");
+    const selectedMetaEl = document.getElementById("nc-selected-meta");
+    const clearSelectionBtn = document.getElementById("nc-clear-selection");
+    const continueBtn   = document.getElementById("nc-continue-btn");
+
+// Track the currently selected patient (from search) or null (new patient).
+    let selectedPatient = null;
+    let searchDebounceTimer = null;
+
+    // ── Continue button state ──────────────────────────────────────────
+    function updateContinueState() {
+      if (!continueBtn) return;
+      if (selectedPatient) {
+        continueBtn.disabled = false;
+        return;
+      }
+      const name = (nameInput ? nameInput.value : "").trim();
+      const age = (ageInput ? ageInput.value : "").trim();
+      const gender = (genderInput ? genderInput.value : "").trim();
+      if (name && age && gender) {
+        continueBtn.disabled = false;
+      } else {
+        continueBtn.disabled = true;
+      }
+    }
+
+    // ── Reset page state ────────────────────────────────────────────────
+    function resetNewConsultation() {
+      selectedPatient = null;
+      if (searchInput) searchInput.value = "";
+      if (searchResults) searchResults.innerHTML = "";
+      if (searchHint) searchHint.textContent = "Type at least 2 characters to search by Patient Name, Patient ID, or Phone Number. Or add a new patient below.";
+      if (nameInput) nameInput.value = "";
+      if (ageInput) ageInput.value = "";
+      if (genderInput) genderInput.value = "";
+      if (phoneInput) phoneInput.value = "";
+      if (selectedBanner) selectedBanner.classList.add("hidden");
+      if (selectedNameEl) selectedNameEl.textContent = "—";
+      if (selectedMetaEl) selectedMetaEl.textContent = "—";
+      updateContinueState();
+    }
+
+    // ── Search existing patients ───────────────────────────────────────
+    function renderSearchResults(patients) {
+      if (!searchResults) return;
+      searchResults.innerHTML = "";
+
+if (!patients || !patients.length) {
+        if (searchHint) searchHint.textContent = "No matching patient found. You can create a new patient below.";
+        return;
+      }
+
+      if (searchHint) searchHint.textContent = "";
+      patients.forEach(p => {
+        const item = document.createElement("div");
+        item.className = "nc-search-result";
+        item.innerHTML = `
+          <div class="nc-result-avatar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </div>
+<div class="nc-result-info">
+            <div class="nc-result-name">${escapeHtml(p.name || "Unnamed")}</div>
+            <div class="nc-result-meta">${escapeHtml(p.patient_id || "")} · ${escapeHtml(p.age || "—")} · ${escapeHtml(p.gender || "—")}</div>
+            <div class="nc-result-phone">📞 ${escapeHtml(p.phone || "—")}</div>
+          </div>
+          <button type="button" class="btn btn-outline-small nc-result-select">Select</button>
+        `;
+        item.querySelector(".nc-result-select").addEventListener("click", () => {
+          selectExistingPatient(p);
+          if (searchResults) searchResults.innerHTML = "";
+          if (searchHint) searchHint.textContent = "Patient selected. Review details below and click Continue.";
+        });
+        searchResults.appendChild(item);
+      });
+    }
+
+function selectExistingPatient(p) {
+      selectedPatient = p;
+      if (nameInput) nameInput.value = p.name || "";
+      if (ageInput) ageInput.value = p.age || "";
+      if (genderInput) genderInput.value = p.gender || "";
+      if (phoneInput) phoneInput.value = p.phone || "";
+
+      if (selectedBanner) selectedBanner.classList.remove("hidden");
+      if (selectedNameEl) selectedNameEl.textContent = p.name || "—";
+      if (selectedMetaEl) selectedMetaEl.textContent = `${p.patient_id || ""} · ${p.age || "—"} · ${p.gender || "—"} · 📞 ${p.phone || "—"}`;
+      updateContinueState();
+    }
+
+    async function runPatientSearch() {
+      const q = (searchInput ? searchInput.value : "").trim();
+      if (q.length < 2) {
+        if (searchResults) searchResults.innerHTML = "";
+        if (searchHint) searchHint.textContent = "Type at least 2 characters to search. Or add a new patient below.";
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/patients?q=${encodeURIComponent(q)}`, { method: "GET" });
+        const data = await res.json();
+        const patients = Array.isArray(data) ? data : [];
+        renderSearchResults(patients);
+      } catch (err) {
+        console.error("[New Consultation] Search failed:", err);
+        if (searchHint) searchHint.textContent = "Could not reach the backend. Is the server running?";
+      }
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(runPatientSearch, 300);
+      });
+    }
+
+if (clearSelectionBtn) {
+      clearSelectionBtn.addEventListener("click", () => {
+        selectedPatient = null;
+        if (nameInput) nameInput.value = "";
+        if (ageInput) ageInput.value = "";
+        if (genderInput) genderInput.value = "";
+        if (phoneInput) phoneInput.value = "";
+        if (selectedBanner) selectedBanner.classList.add("hidden");
+        if (selectedNameEl) selectedNameEl.textContent = "—";
+        if (selectedMetaEl) selectedMetaEl.textContent = "—";
+        if (searchHint) searchHint.textContent = "Type at least 2 characters to search by Patient Name, Patient ID, or Phone Number. Or add a new patient below.";
+        updateContinueState();
+      });
+    }
+
+    // Enable/disable Continue based on new-patient field completion.
+    [nameInput, ageInput, genderInput, phoneInput].forEach(inp => {
+      if (!inp) return;
+      inp.addEventListener("input", () => {
+        // If the user starts editing fields after selecting a patient, treat as a new/edit patient.
+        selectedPatient = null;
+        if (selectedBanner) selectedBanner.classList.add("hidden");
+        updateContinueState();
+      });
+      inp.addEventListener("change", updateContinueState);
+    });
+
+    // ── Continue button ─────────────────────────────────────────────────
+    if (continueBtn) {
+      continueBtn.addEventListener("click", async () => {
+        const name = (nameInput ? nameInput.value : "").trim();
+        const age = (ageInput ? ageInput.value : "").trim();
+        const gender = (genderInput ? genderInput.value : "").trim();
+        const phone = (phoneInput ? phoneInput.value : "").trim();
+
+        // Validate
+        if (!name) { showToast("❌ Please enter the patient name."); nameInput && nameInput.focus(); return; }
+        if (!age) { showToast("❌ Please enter the patient age."); ageInput && ageInput.focus(); return; }
+        if (!gender) { showToast("❌ Please select the patient gender."); genderInput && genderInput.focus(); return; }
+
+        let patient = selectedPatient;
+
+        // If a new patient (not selected from search), create on backend (dedupe by phone).
+        if (!patient) {
+          try {
+            const res = await fetch(`${API_BASE}/api/patients`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name, age, gender, phone }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data || !data.patient) {
+              const errMsg = data && data.error ? data.error : "Failed to create patient.";
+              showToast(`❌ ${errMsg}`, 5000);
+              return;
+            }
+            patient = data.patient;
+            if (data.created) {
+              showToast("✅ Patient created successfully.");
+            } else {
+              showToast("ℹ️ Existing patient reused.");
+            }
+          } catch (err) {
+            console.error("[New Consultation] Create patient failed:", err);
+            showToast("❌ Could not reach backend. Is the server running?", 5000);
+            return;
+          }
+        }
+
+// Pre-fill the Dashboard patient fields.
+        const patientIdEl = document.getElementById("field-patient-id");
+        const patientPhoneEl = document.getElementById("field-patient-phone");
+        if (patientIdEl) patientIdEl.value = (patient && patient.patient_id) || "";
+        if (patientPhoneEl) patientPhoneEl.value = (patient && patient.phone) || phone || "";
+        fieldName.value = name || (patient && patient.name) || "";
+        fieldAge.value = age || (patient && patient.age) || "";
+        fieldGender.value = gender || (patient && patient.gender) || "";
+
+        // Reset the dashboard timeline/recording state so the workflow is fresh.
+        try { resetDashboard(); } catch (e) {}
+
+        // Re-apply the pre-filled demographic fields after reset.
+        if (patientIdEl) patientIdEl.value = (patient && patient.patient_id) || "";
+        if (patientPhoneEl) patientPhoneEl.value = (patient && patient.phone) || phone || "";
+        fieldName.value = name || (patient && patient.name) || "";
+        fieldAge.value = age || (patient && patient.age) || "";
+        fieldGender.value = gender || (patient && patient.gender) || "";
+
+        // Store the selected patient as the current patient for this consultation.
+        currentPatient = patient || null;
+
+        // Navigate to the Dashboard.
+        if (typeof window.__showView === "function") {
+          window.__showView("dashboard-view");
+        } else {
+          // Fallback: manually toggle classes.
+          document.querySelectorAll(".views-container").forEach(v => v.classList.add("hidden"));
+          const dash = document.getElementById("dashboard-view");
+          if (dash) dash.classList.remove("hidden");
+          document.querySelectorAll(".nav-item").forEach(b => {
+            b.classList.toggle("active", b.getAttribute("data-view") === "dashboard-view");
+          });
+        }
+
+        showToast("Patient selected. Ready to record the consultation.");
+      });
+    }
+
+// Reset the page whenever the New Consultation view is opened.
+    const ncNav = document.querySelector('.nav-item[data-view="new-consultation-view"]');
+    if (ncNav) {
+      ncNav.addEventListener("click", resetNewConsultation);
+    }
+
+// Set initial Continue state (disabled until patient selected or fields complete).
+    updateContinueState();
+
+    // ── Patients module integration hook ─────────────────────────────────
+    // Expose a way for the Patients page to auto-select an existing patient
+    // and open the New Consultation view without duplicating logic.
+    window.__prefillNewConsultation = function (patient) {
+      if (!patient) return;
+      // Set the search input to the patient name so the UI reflects it.
+      if (searchInput) searchInput.value = patient.name || patient.patient_id || "";
+      // Reuse the existing selection logic (fills form + banner + enables Continue).
+      selectExistingPatient(patient);
+      // Keep the search results cleared and show a hint.
+      if (searchResults) searchResults.innerHTML = "";
+      if (searchHint) {
+        searchHint.textContent = "Patient selected. Review details below and click Continue.";
+      }
+// Navigate to the New Consultation view.
+      if (typeof window.__showView === "function") {
+        window.__showView("new-consultation-view");
+      }
+    };
+  })();
+
+  // ══════════════════════════════════════════════════════════════════════
+  // PATIENTS MODULE (Patient Management page)
+  // Manages patient records only. Does NOT duplicate consultation cards.
+  // ══════════════════════════════════════════════════════════════════════
+  (function initPatientsModule() {
+    const tbody        = document.getElementById("patients-tbody");
+    const searchInput  = document.getElementById("patients-search");
+    const countEl      = document.getElementById("patients-count");
+    const loadingEl    = document.getElementById("patients-loading");
+    const emptyEl      = document.getElementById("patients-empty");
+    const paginationEl = document.getElementById("patients-pagination");
+    const pageInfoEl   = document.getElementById("patients-page-info");
+    const prevBtn      = document.getElementById("patients-prev");
+    const nextBtn      = document.getElementById("patients-next");
+
+    const formModal     = document.getElementById("patient-form-modal");
+    const viewModal     = document.getElementById("patient-view-modal");
+    const formError     = document.getElementById("patient-form-error");
+    const formPatientId = document.getElementById("pf-patient-id");
+
+    const PAGE_SIZE = 12;
+
+    let allPatients = [];       // full dataset from backend
+    let currentPage = 1;
+
+    // ── Fetch all patients ──────────────────────────────────────────────
+    async function fetchPatients() {
+      if (loadingEl) loadingEl.classList.remove("hidden");
+      try {
+        const res = await fetch(`${API_BASE}/api/patients`, { method: "GET" });
+        const data = await res.json();
+        allPatients = Array.isArray(data) ? data : [];
+      } catch (e) {
+        console.error("[Patients] Fetch failed:", e);
+        allPatients = [];
+        showToast("❌ Could not load patients. Is the server running?", 5000);
+      } finally {
+        if (loadingEl) loadingEl.classList.add("hidden");
+        currentPage = 1;
+        renderPatients();
+      }
+    }
+
+// ── Filtering (real-time client-side by ID / Name / Phone) ──────────
+    // EMR-style search logic that mirrors the backend search_patients().
+    // Ranking (lowest number = highest priority):
+    //   1. Exact Patient ID
+    //   2. Prefix Patient ID
+    //   3. Exact Phone Number
+    //   4. Last 4/5 digits Phone Number
+    //   5. Exact Patient Name
+    //   6. Starts-with Patient Name
+    //   7. Contains Patient Name
+    function normalizePhone(value) {
+      return String(value == null ? "" : value).replace(/\D/g, "");
+    }
+
+    function getFilteredPatients() {
+      const q = (searchInput ? searchInput.value : "").trim();
+      if (!q) return allPatients;
+
+      const qLower = q.toLowerCase();
+      const digits = normalizePhone(q);
+      const digitsLen = digits.length;
+
+      // Phone input rules:
+      // - 10 digits -> exact full phone match
+      // - 4 or 5 digits -> match stored number's last 4/5 digits
+      // - otherwise (1-3 or 6-9 digits) -> no phone matching at all
+      const phoneExact = digitsLen === 10 ? digits : null;
+      const phoneTail  = (digitsLen === 4 || digitsLen === 5) ? digits : null;
+
+      const ranked = [];
+      allPatients.forEach(p => {
+        const id    = String(p.patient_id || "").toLowerCase();
+        const name  = String(p.name || "").toLowerCase();
+        const phone = normalizePhone(p.phone);
+
+        let rank = null;
+
+        // 1. Exact Patient ID
+        if (id === qLower) rank = 1;
+        // 2. Prefix Patient ID
+        else if (id.startsWith(qLower)) rank = 2;
+        // 3. Exact Phone Number (10-digit input)
+        else if (phoneExact !== null && phone === phoneExact) rank = 3;
+        // 4. Last 4/5 digits Phone Number (4/5-digit input)
+        else if (phoneTail !== null && phone.endsWith(phoneTail)) rank = 4;
+        // 5. Exact Patient Name
+        else if (name === qLower) rank = 5;
+        // 6. Starts-with Patient Name
+        else if (name.startsWith(qLower)) rank = 6;
+        // 7. Contains Patient Name
+        else if (qLower && name.includes(qLower)) rank = 7;
+
+        if (rank !== null) ranked.push({ rank, name, p });
+      });
+
+      ranked.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+      return ranked.map(r => r.p);
+    }
+
+    // ── Helpers ─────────────────────────────────────────────────────────
+    function formatDate(value) {
+      if (!value) return "—";
+      const d = new Date(value);
+      if (isNaN(d.getTime())) return value;
+      return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    }
+
+function escapeHtmlSafe(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&" + "amp;").replace(/</g, "&" + "lt;").replace(/>/g, "&" + "gt;")
+        .replace(/\x22/g, "&" + "quot;").replace(/'/g, "&#39;");
+    }
+
+    // ── Render table with pagination ────────────────────────────────────
+    function renderPatients() {
+      const filtered = getFilteredPatients();
+      const total = filtered.length;
+
+      if (countEl) countEl.textContent = `${total} patient${total !== 1 ? "s" : ""}`;
+
+      if (!total) {
+        if (tbody) tbody.innerHTML = "";
+        if (emptyEl) emptyEl.classList.remove("hidden");
+        if (paginationEl) paginationEl.classList.add("hidden");
+        return;
+      }
+      if (emptyEl) emptyEl.classList.add("hidden");
+
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(start, start + PAGE_SIZE);
+
+      if (tbody) {
+        tbody.innerHTML = "";
+        pageItems.forEach(p => {
+          const tr = document.createElement("tr");
+          tr.className = "patients-row";
+          tr.innerHTML = `
+            <td class="patients-id">${escapeHtmlSafe(p.patient_id)}</td>
+            <td class="patients-name">${escapeHtmlSafe(p.name || "—")}</td>
+            <td>${escapeHtmlSafe(p.age || "—")}</td>
+            <td>${escapeHtmlSafe(p.gender || "—")}</td>
+            <td>${escapeHtmlSafe(p.phone || "—")}</td>
+            <td><span class="patients-count-pill">${p.total_consultations || 0}</span></td>
+            <td>${p.last_visit ? formatDate(p.last_visit) : "Never"}</td>
+            <td class="actions-col">
+              <div class="patients-row-actions">
+                <button type="button" class="btn btn-outline-small action-view" data-id="${escapeHtmlSafe(p.patient_id)}">View</button>
+                <button type="button" class="btn btn-outline-small action-edit" data-id="${escapeHtmlSafe(p.patient_id)}">Edit</button>
+                <button type="button" class="btn btn-outline-small action-delete" data-id="${escapeHtmlSafe(p.patient_id)}">Delete</button>
+              </div>
+            </td>
+          `;
+          tr.querySelector(".action-view").addEventListener("click", () => openViewModal(p));
+          tr.querySelector(".action-edit").addEventListener("click", () => openFormModal(p));
+          tr.querySelector(".action-delete").addEventListener("click", () => onDelete(p));
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Pagination controls
+      if (paginationEl) paginationEl.classList.remove("hidden");
+      if (prevBtn) prevBtn.disabled = currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+      if (pageInfoEl) {
+        pageInfoEl.textContent = `Page ${currentPage} of ${totalPages} · ${total} total`;
+      }
+    }
+
+    // ── Add / Edit modal ────────────────────────────────────────────────
+    function openFormModal(patient) {
+      const title = document.getElementById("patient-form-title");
+      const nameEl = document.getElementById("pf-name");
+      const ageEl = document.getElementById("pf-age");
+      const genderEl = document.getElementById("pf-gender");
+      const phoneEl = document.getElementById("pf-phone");
+
+      if (formPatientId) formPatientId.value = patient ? patient.patient_id : "";
+      if (title) title.textContent = patient ? "Edit Patient" : "Add Patient";
+      if (nameEl) nameEl.value = patient ? patient.name : "";
+      if (ageEl) ageEl.value = patient ? patient.age : "";
+      if (genderEl) genderEl.value = patient ? patient.gender : "";
+      if (phoneEl) phoneEl.value = patient ? patient.phone : "";
+      if (formError) { formError.classList.add("hidden"); formError.textContent = ""; }
+
+      if (formModal) {
+        formModal.classList.remove("hidden");
+        formModal.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    function closeFormModal() {
+      if (formModal) {
+        formModal.classList.add("hidden");
+        formModal.setAttribute("aria-hidden", "true");
+      }
+    }
+
+    function validateForm() {
+      const nameEl = document.getElementById("pf-name");
+      const ageEl = document.getElementById("pf-age");
+      const genderEl = document.getElementById("pf-gender");
+      const phoneEl = document.getElementById("pf-phone");
+      const name = (nameEl ? nameEl.value : "").trim();
+      const age = (ageEl ? ageEl.value : "").trim();
+      const gender = genderEl ? genderEl.value : "";
+      const phone = (phoneEl ? phoneEl.value : "").trim();
+
+      if (!name) return "Patient name is required.";
+      if (!age) return "Age is required.";
+      if (isNaN(Number(age)) || Number(age) < 0 || Number(age) > 120) return "Age must be a valid number between 0 and 120.";
+      if (!gender) return "Please select a gender.";
+      if (!/^\d{10}$/.test(phone)) return "Phone number must be exactly 10 digits.";
+      return null;
+    }
+
+    async function onSaveForm() {
+      const err = validateForm();
+      if (err) {
+        if (formError) { formError.textContent = err; formError.classList.remove("hidden"); }
+        return;
+      }
+
+      const name = document.getElementById("pf-name").value.trim();
+      const age = document.getElementById("pf-age").value.trim();
+      const gender = document.getElementById("pf-gender").value;
+      const phone = document.getElementById("pf-phone").value.trim();
+      const editingId = formPatientId ? formPatientId.value : "";
+
+      const payload = { name, age, gender, phone };
+
+      try {
+        if (editingId) {
+          // Update existing patient (Patient ID unchanged)
+          const res = await fetch(`${API_BASE}/api/patients/${encodeURIComponent(editingId)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            showToast(`❌ ${data.error || "Failed to update patient."}`, 5000);
+            return;
+          }
+          showToast("✅ Patient updated successfully.");
+        } else {
+          // Create new patient
+          const res = await fetch(`${API_BASE}/api/patients`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            showToast(`❌ ${data.error || "Failed to add patient."}`, 5000);
+            return;
+          }
+          showToast(data.created ? "✅ Patient added successfully." : "ℹ️ Existing patient reused.");
+        }
+        closeFormModal();
+        fetchPatients();
+      } catch (e) {
+        console.error("[Patients] Save failed:", e);
+        showToast("❌ Could not reach the backend.", 5000);
+      }
+    }
+
+    // ── Delete ──────────────────────────────────────────────────────────
+    async function onDelete(p) {
+      const settings = loadSettings();
+      const ns = settings.notifications || defaultSettings.notifications;
+      const confirmBeforeDelete = ns && ns.confirmBeforeDelete !== undefined ? !!ns.confirmBeforeDelete : true;
+
+      const ok = confirmBeforeDelete
+        ? window.confirm(`Delete patient ${p.patient_id}?\n\nName: ${p.name || "—"}`)
+        : true;
+      if (!ok) return;
+
+      try {
+        const res = await fetch(`${API_BASE}/api/patients/${encodeURIComponent(p.patient_id)}`, { method: "DELETE" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(`❌ ${data.error || "Failed to delete patient."}`, 5000);
+          return;
+        }
+        showToast("🗑 Patient deleted successfully.");
+        fetchPatients();
+      } catch (e) {
+        console.error("[Patients] Delete failed:", e);
+        showToast("❌ Could not reach the backend.", 5000);
+      }
+    }
+
+    // ── View modal ──────────────────────────────────────────────────────
+    function setText(id, v) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = v || "—";
+    }
+
+    function openViewModal(p) {
+      setText("pv-patient-id", p.patient_id);
+      setText("pv-patient-name", p.name);
+      setText("pv-age", p.age);
+      setText("pv-gender", p.gender);
+      setText("pv-phone", p.phone);
+      setText("pv-registered", formatDate(p.created_at));
+      setText("pv-total", p.total_consultations || 0);
+      setText("pv-last-visit", p.last_visit ? formatDate(p.last_visit) : "Never");
+      setText("pv-name", p.name);
+      setText("pv-id", p.patient_id);
+
+      if (viewModal) {
+        viewModal.classList.remove("hidden");
+        viewModal.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    function closeViewModal() {
+      if (viewModal) {
+        viewModal.classList.add("hidden");
+        viewModal.setAttribute("aria-hidden", "true");
+      }
+    }
+
+    // ── Integration: View Consultation History ─────────────────────────
+    function openPatientHistory(p) {
+      closeViewModal();
+      // Navigate to the existing Consultation History view.
+      if (typeof window.__showView === "function") {
+        window.__showView("consultation-history-view");
+      }
+      // Auto-filter the existing history by patient name.
+      const historySearch = document.getElementById("history-search");
+      if (historySearch) {
+        historySearch.value = p.name || "";
+        historySearch.dispatchEvent(new Event("input"));
+      }
+      // Refresh history render if available.
+      if (typeof renderConsultationHistory === "function") {
+        renderConsultationHistory();
+      }
+      showToast(`Showing consultation history for ${p.name || "patient"}.`);
+    }
+
+    // ── Integration: Start New Consultation ────────────────────────────
+    function startNewConsultation(p) {
+      closeViewModal();
+      // Use the hook exposed by the New Consultation module to auto-select patient.
+      if (typeof window.__prefillNewConsultation === "function") {
+        window.__prefillNewConsultation(p);
+      } else {
+        // Fallback: just navigate.
+        if (typeof window.__showView === "function") {
+          window.__showView("new-consultation-view");
+        }
+      }
+      showToast(`Patient ${p.name || ""} selected. Ready to record consultation.`);
+    }
+
+    // ── Wire up UI events ──────────────────────────────────────────────
+    const addBtn = document.getElementById("patients-add-btn");
+    if (addBtn) addBtn.addEventListener("click", () => openFormModal(null));
+
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        currentPage = 1;
+        renderPatients();
+      });
+    }
+
+    if (prevBtn) prevBtn.addEventListener("click", () => { if (currentPage > 1) { currentPage--; renderPatients(); } });
+    if (nextBtn) nextBtn.addEventListener("click", () => { currentPage++; renderPatients(); });
+
+    const saveBtn = document.getElementById("pf-save");
+    if (saveBtn) saveBtn.addEventListener("click", onSaveForm);
+
+    // Modal close handlers
+    document.querySelectorAll("[data-action='close-patient-modal']").forEach(b => {
+      b.addEventListener("click", closeFormModal);
+    });
+    document.querySelectorAll("[data-action='close-patient-view']").forEach(b => {
+      b.addEventListener("click", closeViewModal);
+    });
+
+    const viewHistoryBtn = document.getElementById("pv-view-history");
+    if (viewHistoryBtn) {
+      viewHistoryBtn.addEventListener("click", () => {
+        const id = document.getElementById("pv-patient-id").textContent;
+        const patient = allPatients.find(p => p.patient_id === id);
+        if (patient) openPatientHistory(patient);
+      });
+    }
+
+    const startConsultBtn = document.getElementById("pv-start-consultation");
+    if (startConsultBtn) {
+      startConsultBtn.addEventListener("click", () => {
+        const id = document.getElementById("pv-patient-id").textContent;
+        const patient = allPatients.find(p => p.patient_id === id);
+        if (patient) startNewConsultation(patient);
+      });
+    }
+
+    // ESC key closes modals
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { closeFormModal(); closeViewModal(); }
+    });
+
+    // Load patients when the Patients view is opened.
+    const patientsNav = document.querySelector('.nav-item[data-view="patients-view"]');
+    if (patientsNav) {
+      patientsNav.addEventListener("click", () => {
+        fetchPatients();
+      });
+    }
+
+    // Initial load (only if the view is present).
+    if (document.getElementById("patients-tbody")) {
+      fetchPatients();
+    }
+  })();
 });

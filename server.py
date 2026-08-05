@@ -27,6 +27,15 @@ from database import (
     create_consultation,
     get_all_consultations,
     delete_consultation,
+    create_patient,
+    get_patient_by_id,
+    get_patient_by_phone,
+    search_patients,
+    get_all_patients,
+    update_patient,
+    delete_patient,
+    get_patient_consultation_stats,
+    update_patient_timestamp,
 )
 
 
@@ -975,14 +984,16 @@ def get_consultations_api():
         initialize_database()
         rows = get_all_consultations()
 
-        # Return ONLY the required fields and exact key names.
+# Return ONLY the required fields and exact key names.
         payload = []
         for r in (rows or []):
             payload.append({
                 "consultation_id": r.get("consultation_id"),
+                "patient_id": r.get("patient_id"),
                 "patient_name": r.get("patient_name"),
                 "age": r.get("age"),
                 "gender": r.get("gender"),
+                "phone": r.get("phone"),
                 "doctor_name": r.get("doctor_name"),
                 "hospital_name": r.get("hospital_name"),
                 "department": r.get("department"),
@@ -1020,12 +1031,14 @@ def get_consultation_by_id_api(consultation_id: str):
             # sqlite3.Row does not support row.get(...). Convert immediately to dict.
             consultation = dict(row)
 
-            # Return complete record using exact DB column names (snake_case)
+# Return complete record using exact DB column names (snake_case)
             return jsonify({
                 "consultation_id": consultation.get("consultation_id"),
+                "patient_id": consultation.get("patient_id"),
                 "patient_name": consultation.get("patient_name"),
                 "age": consultation.get("age"),
                 "gender": consultation.get("gender"),
+                "phone": consultation.get("phone"),
                 "doctor_name": consultation.get("doctor_name"),
                 "hospital_name": consultation.get("hospital_name"),
                 "department": consultation.get("department"),
@@ -1078,6 +1091,174 @@ def delete_consultation_by_id_api(consultation_id: str):
         return jsonify({"success": False, "error": str(e)}), 500
 
 
+@app.route("/api/patients", methods=["GET"])
+def get_patients_api():
+    """Return ALL patients when no query is given, else search by name/id/phone (query param `q`)."""
+    try:
+        initialize_database()
+        query = (request.args.get("q") or request.args.get("query") or "").strip()
+
+        if query:
+            # Real-time search by name / patient_id / phone (supports typing a partial phone).
+            results = search_patients(query)
+            payload = []
+            for p in (results or []):
+                stats = get_patient_consultation_stats(p.get("patient_id"))
+                payload.append({
+                    "patient_id": p.get("patient_id"),
+                    "name": p.get("name"),
+                    "age": p.get("age"),
+                    "gender": p.get("gender"),
+                    "phone": p.get("phone"),
+                    "created_at": p.get("created_at"),
+                    "updated_at": p.get("updated_at"),
+                    "total_consultations": stats.get("total_consultations", 0),
+                    "last_visit": stats.get("last_visit"),
+                })
+            return jsonify(payload), 200
+
+        # No query -> return all patients with dynamic consultation stats.
+        patients = get_all_patients()
+        payload = []
+        for p in (patients or []):
+            stats = get_patient_consultation_stats(p.get("patient_id"))
+            payload.append({
+                "patient_id": p.get("patient_id"),
+                "name": p.get("name"),
+                "age": p.get("age"),
+                "gender": p.get("gender"),
+                "phone": p.get("phone"),
+                "created_at": p.get("created_at"),
+                "updated_at": p.get("updated_at"),
+                "total_consultations": stats.get("total_consultations", 0),
+                "last_visit": stats.get("last_visit"),
+            })
+        return jsonify(payload), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/patients/<patient_id>", methods=["PUT"])
+def put_patient_api(patient_id):
+    """Update a patient's mutable fields (name/age/gender/phone). Patient ID never changes."""
+    try:
+        initialize_database()
+        existing = get_patient_by_id(patient_id)
+        if not existing:
+            return jsonify({"success": False, "error": "not_found"}), 404
+
+        body = request.get_json(silent=True) or {}
+        name = (body.get("name") if body.get("name") is not None else existing.get("name")) or ""
+        age = (body.get("age") if body.get("age") is not None else existing.get("age")) or ""
+        gender = (body.get("gender") if body.get("gender") is not None else existing.get("gender")) or ""
+        phone = (body.get("phone") if body.get("phone") is not None else existing.get("phone")) or ""
+
+        if not name:
+            return jsonify({"success": False, "error": "Patient name is required."}), 400
+
+        update_patient(patient_id, name, age, gender, phone)
+        updated = get_patient_by_id(patient_id)
+        stats = get_patient_consultation_stats(patient_id)
+        return jsonify({
+            "success": True,
+            "patient": {
+                "patient_id": updated.get("patient_id"),
+                "name": updated.get("name"),
+                "age": updated.get("age"),
+                "gender": updated.get("gender"),
+                "phone": updated.get("phone"),
+                "created_at": updated.get("created_at"),
+                "updated_at": updated.get("updated_at"),
+                "total_consultations": stats.get("total_consultations", 0),
+                "last_visit": stats.get("last_visit"),
+            },
+            "message": "Patient updated successfully.",
+        }), 200
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/patients/<patient_id>", methods=["DELETE"])
+def delete_patient_api(patient_id):
+    """Delete a patient ONLY if they have no consultation history."""
+    try:
+        initialize_database()
+        existing = get_patient_by_id(patient_id)
+        if not existing:
+            return jsonify({"success": False, "error": "not_found"}), 404
+
+        stats = get_patient_consultation_stats(patient_id)
+        if (stats.get("total_consultations") or 0) > 0:
+            return jsonify({
+                "success": False,
+                "error": "Cannot delete patient because consultation history exists.",
+            }), 400
+
+        delete_patient(patient_id)
+        return jsonify({"success": True, "message": "Patient deleted successfully."}), 200
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/patients", methods=["POST"])
+def post_patients_api():
+    """Create a new patient. Dedupe by phone number or patient_id."""
+    body = request.get_json(silent=True) or {}
+
+    name = (body.get("name") or "").strip()
+    age = (body.get("age") or "").strip()
+    gender = (body.get("gender") or "").strip()
+    phone = (body.get("phone") or "").strip()
+
+    if not name:
+        return jsonify({"success": False, "error": "Patient name is required."}), 400
+
+    # Reuse existing patient by phone (dedupe requirement).
+    existing = get_patient_by_phone(phone) if phone else None
+    if existing:
+        return jsonify({
+            "success": True,
+            "created": False,
+            "patient": existing,
+            "message": "Existing patient reused.",
+        }), 200
+
+    # Generate patient_id: PAT-YYYYMMDD-XXXX
+    today = datetime.datetime.now().strftime("%Y%m%d")
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT COUNT(*) AS cnt FROM patients WHERE patient_id LIKE ?",
+            (f"PAT-{today}-%",),
+        )
+        row = cur.fetchone()
+        count = row["cnt"] if row else 0
+    finally:
+        conn.close()
+
+    seq = str(count + 1).zfill(4)
+    patient_id = f"PAT-{today}-{seq}"
+
+    # If patient_id already exists (race), bump seq.
+    existing_by_id = get_patient_by_id(patient_id)
+    while existing_by_id:
+        count += 1
+        seq = str(count + 1).zfill(4)
+        patient_id = f"PAT-{today}-{seq}"
+        existing_by_id = get_patient_by_id(patient_id)
+
+    created_at = datetime.datetime.now().isoformat()
+    create_patient(patient_id, name, age, gender, phone, created_at)
+
+    new_patient = get_patient_by_id(patient_id)
+    return jsonify({
+        "success": True,
+        "created": True,
+        "patient": new_patient,
+        "message": "Patient created successfully.",
+    }), 200
+
+
 @app.route("/api/consultations", methods=["POST"])
 
 def post_consultations_api():
@@ -1100,7 +1281,7 @@ def post_consultations_api():
         "suggested_medicines",
         "transcript",
         "status",
-        "consultation_date",
+"consultation_date",
     ]
 
     missing = [k for k in required_fields if k not in body]
@@ -1112,9 +1293,11 @@ def post_consultations_api():
 
         create_consultation(
             consultation_id=body.get("consultation_id"),
+            patient_id=body.get("patient_id") or None,
             patient_name=body.get("patient_name"),
             age=body.get("age"),
             gender=body.get("gender"),
+            phone=body.get("phone") or None,
             doctor_name=body.get("doctor_name"),
             hospital_name=body.get("hospital_name"),
             department=body.get("department"),
@@ -1130,12 +1313,20 @@ def post_consultations_api():
             consultation_date=body.get("consultation_date"),
         )
 
+        # Integration: update patient's updated_at (Last Visit) when a consultation
+        # is saved for that patient. This drives the Patients module "Last Visit".
+        patient_id_for_touch = body.get("patient_id") or None
+        if patient_id_for_touch:
+            try:
+                update_patient_timestamp(patient_id_for_touch)
+            except Exception as e:
+                log.warning(f"[Patients] Failed to update patient timestamp: {e}")
+
         return jsonify({
             "success": True,
             "consultation_id": body.get("consultation_id"),
             "message": "Consultation Saved Successfully"
         }), 200
-
     except Exception as e:
         log.exception("Failed to save consultation")
         return jsonify({"success": False, "error": str(e)}), 500
