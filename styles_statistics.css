@@ -1,0 +1,507 @@
+/* =========================================================
+   AI Clinical Assistant — Statistics Dashboard Styles
+   Professional Healthcare Analytics (additive module)
+   Uses existing blue/white healthcare theme variables.
+   ========================================================= */
+
+#statistics-view {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.statistics-container {
+  height: auto;
+  min-height: 100%;
+  padding: 22px 28px 40px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+.statistics-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.statistics-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.statistics-title-group h2 {
+  font-size: 1.25rem;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.statistics-subtitle {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: var(--fw-medium);
+  max-width: 640px;
+  line-height: 1.5;
+}
+
+.statistics-header-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-end;
+  flex: 0 0 auto;
+}
+
+/* Filters */
+.statistics-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.statistics-filter {
+  border-radius: 999px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-color);
+  background: white;
+  font-weight: var(--fw-bold);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.statistics-filter:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+
+.statistics-filter.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.18);
+}
+
+.statistics-export-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ── Loading & Empty ────────────────────────────────────── */
+.statistics-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px;
+  color: var(--text-secondary);
+  font-weight: var(--fw-semibold);
+  font-size: 0.85rem;
+}
+
+.statistics-empty {
+  flex: 1 1 auto;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+  background: white;
+  border: 1px dashed var(--border-color);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+  padding: 28px;
+}
+
+.statistics-empty-icon {
+  font-size: 2.4rem;
+}
+
+.statistics-empty-title {
+  font-size: 1.05rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.statistics-empty-sub {
+  font-size: 0.82rem;
+  font-weight: var(--fw-medium);
+  max-width: 420px;
+}
+
+/* ── Content ────────────────────────────────────────────── */
+.statistics-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* KPI Cards */
+.statistics-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.kpi-card {
+  background: white;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: var(--pro-shadow);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--pro-shadow-hover);
+}
+
+.kpi-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  flex-shrink: 0;
+}
+
+.kpi-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kpi-label {
+  font-size: 0.68rem;
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.kpi-value {
+  font-size: 1.6rem;
+  font-weight: var(--fw-extrabold);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Charts Grid ────────────────────────────────────────── */
+.statistics-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.statistics-chart-card {
+  background: white;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  box-shadow: var(--pro-shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.statistics-chart-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--pro-shadow-hover);
+}
+
+.statistics-card-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-color);
+  background: rgba(248, 250, 252, 0.6);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.statistics-card-header h3 {
+  font-size: 0.92rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.statistics-chart-body {
+  padding: 16px;
+  height: 300px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.statistics-chart-body canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.chart-wide {
+  grid-column: span 1;
+}
+
+/* ── AI Analytics ───────────────────────────────────────── */
+.statistics-ai-body {
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.ai-metric {
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ai-metric:hover {
+  border-color: rgba(37, 99, 235, 0.25);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
+}
+
+.ai-metric-label {
+  font-size: 0.66rem;
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.ai-metric-value {
+  font-size: 1.15rem;
+  font-weight: var(--fw-extrabold);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+/* ── Bottom Row (Activity + Insights) ───────────────────── */
+.statistics-bottom-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.statistics-activity-body {
+  padding: 8px 18px 16px 18px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.statistics-activity-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.statistics-activity-item {
+  display: flex;
+  gap: 12px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.statistics-activity-item:last-child {
+  border-bottom: none;
+}
+
+.statistics-activity-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+
+.statistics-activity-dot.blue { background: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+.statistics-activity-dot.green { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.15); }
+.statistics-activity-dot.indigo { background: var(--text-badge-indigo); box-shadow: 0 0 0 3px rgba(79,70,229,0.15); }
+.statistics-activity-dot.teal { background: var(--accent); box-shadow: 0 0 0 3px rgba(13,148,136,0.15); }
+
+.statistics-activity-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.statistics-activity-text {
+  font-size: 0.85rem;
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.statistics-activity-time {
+  font-size: 0.72rem;
+  font-weight: var(--fw-medium);
+  color: var(--text-muted);
+}
+
+.statistics-insights-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.statistics-insight-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(248, 250, 252, 0.6);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.statistics-insight-item:hover {
+  border-color: rgba(37, 99, 235, 0.25);
+  background-color: var(--primary-light);
+}
+
+.statistics-insight-label {
+  font-size: 0.72rem;
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.statistics-insight-value {
+  font-size: 0.88rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  text-align: right;
+  word-break: break-word;
+  max-width: 60%;
+}
+
+/* ── Print ──────────────────────────────────────────────── */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #statistics-view,
+  #statistics-view * {
+    visibility: visible;
+  }
+  #statistics-view {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    overflow: visible;
+  }
+  .statistics-container {
+    padding: 0;
+    max-width: none;
+  }
+  .statistics-export-buttons,
+  .statistics-filters {
+    display: none;
+  }
+}
+
+/* ── Responsive ─────────────────────────────────────────── */
+/* Desktop: 2-col analytics layout (default above) */
+
+/* Laptop */
+@media (min-width: 992px) and (max-width: 1199px) {
+  .statistics-container {
+    padding: 18px 20px 36px 20px;
+  }
+  .statistics-kpis {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .statistics-ai-body {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* Tablet */
+@media (max-width: 991px) {
+  .statistics-container {
+    padding: 16px;
+  }
+  .statistics-header {
+    flex-direction: column;
+  }
+  .statistics-header-actions {
+    align-items: stretch;
+    width: 100%;
+  }
+  .statistics-filters,
+  .statistics-export-buttons {
+    justify-content: flex-start;
+  }
+  .statistics-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .statistics-charts-grid,
+  .statistics-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+  .chart-wide {
+    grid-column: span 1;
+  }
+  .statistics-chart-body {
+    height: 280px;
+  }
+  .statistics-ai-body {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .statistics-kpis {
+    grid-template-columns: 1fr;
+  }
+  .statistics-ai-body {
+    grid-template-columns: 1fr 1fr;
+  }
+  .statistics-chart-body {
+    height: 240px;
+  }
+  .statistics-filter {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .statistics-export-buttons .btn {
+    flex: 1 1 auto;
+  }
+}

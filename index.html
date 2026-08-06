@@ -11,8 +11,9 @@
 <!-- Stylesheet -->
 <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="styles_consultation_history_append.css">
-  <link rel="stylesheet" href="styles_responsive.css">
+<link rel="stylesheet" href="styles_responsive.css">
   <link rel="stylesheet" href="styles_pro.css">
+  <link rel="stylesheet" href="styles_statistics.css">
 </head>
 <body>
   <div class="app-container">
@@ -109,10 +110,20 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
               <circle cx="8.5" cy="7" r="4" />
-              <path d="M20 8v6" />
+<path d="M20 8v6" />
               <path d="M23 11h-6" />
             </svg>
 Patients
+          </button>
+
+          <button type="button" class="nav-item" data-view="statistics-view" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="M18 17V9" />
+              <path d="M13 17V5" />
+              <path d="M8 17v-3" />
+            </svg>
+            📊 Statistics
           </button>
 </div>
         <div class="nav-spacer" aria-hidden="true"></div>
@@ -851,7 +862,207 @@ Patients
       </div>
     </div>
 
-<div id="settings-view" class="views-container view hidden">
+<div id="statistics-view" class="views-container view hidden">
+      <div class="statistics-container" id="statistics-container">
+        <!-- Statistics Header -->
+        <div class="statistics-header">
+          <div class="statistics-title-group">
+            <div class="history-badge">📊 Statistics</div>
+            <h2>Healthcare Analytics Dashboard</h2>
+            <p class="statistics-subtitle">Real-time insights computed from your patients and consultations.</p>
+          </div>
+          <div class="statistics-header-actions">
+            <div class="statistics-filters" role="tablist" aria-label="Statistics Filters">
+              <button type="button" class="statistics-filter" data-range="today" role="tab">Today</button>
+              <button type="button" class="statistics-filter active" data-range="7" role="tab" aria-selected="true">Last 7 Days</button>
+              <button type="button" class="statistics-filter" data-range="30" role="tab">Last 30 Days</button>
+              <button type="button" class="statistics-filter" data-range="90" role="tab">Last 90 Days</button>
+              <button type="button" class="statistics-filter" data-range="all" role="tab">All Time</button>
+            </div>
+            <div class="statistics-export-buttons">
+              <button type="button" class="btn btn-outline-small" id="stats-export-pdf">⬇ Export PDF</button>
+              <button type="button" class="btn btn-outline-small" id="stats-export-excel">⬇ Export Excel</button>
+              <button type="button" class="btn btn-outline-small" id="stats-print">🖨 Print Dashboard</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loading -->
+        <div class="statistics-loading hidden" id="statistics-loading">
+          <div class="spinner"></div>
+          <span>Loading analytics...</span>
+        </div>
+
+        <!-- Empty State -->
+        <div class="statistics-empty hidden" id="statistics-empty">
+          <div class="statistics-empty-icon">📊</div>
+          <div class="statistics-empty-title">No analytics available yet.</div>
+          <div class="statistics-empty-sub">Complete a consultation to see analytics here.</div>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div class="statistics-content" id="statistics-content">
+          <!-- KPI Cards -->
+          <div class="statistics-kpis">
+            <div class="kpi-card">
+              <div class="kpi-icon bg-primary-light">👥</div>
+              <div class="kpi-info">
+                <div class="kpi-label">Total Patients</div>
+                <div class="kpi-value" id="kpi-total-patients">0</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon bg-teal-light">🩺</div>
+              <div class="kpi-info">
+                <div class="kpi-label">Total Consultations</div>
+                <div class="kpi-value" id="kpi-total-consultations">0</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon bg-indigo-light">📅</div>
+              <div class="kpi-info">
+                <div class="kpi-label">Today's Consultations</div>
+                <div class="kpi-value" id="kpi-today-consultations">0</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon bg-primary-light">📈</div>
+              <div class="kpi-info">
+                <div class="kpi-label">This Month</div>
+                <div class="kpi-value" id="kpi-this-month">0</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon bg-teal-light">⏱</div>
+              <div class="kpi-info">
+                <div class="kpi-label">Avg Consultation Duration</div>
+                <div class="kpi-value" id="kpi-avg-duration">0 min</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon bg-indigo-light">🤖</div>
+              <div class="kpi-info">
+                <div class="kpi-label">AI Reports Generated</div>
+                <div class="kpi-value" id="kpi-ai-reports">0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts Row 1 -->
+          <div class="statistics-charts-grid">
+            <div class="statistics-chart-card chart-wide">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-primary-light text-primary">Trend</span>
+                <h3>Consultations Over Time</h3>
+              </div>
+              <div class="statistics-chart-body">
+                <canvas id="chart-consultations-time"></canvas>
+              </div>
+            </div>
+            <div class="statistics-chart-card">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-teal-light text-teal">Demographics</span>
+                <h3>Patient Gender Distribution</h3>
+              </div>
+              <div class="statistics-chart-body">
+                <canvas id="chart-gender"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts Row 2 -->
+          <div class="statistics-charts-grid">
+            <div class="statistics-chart-card">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-indigo-light text-indigo">Demographics</span>
+                <h3>Patient Age Distribution</h3>
+              </div>
+              <div class="statistics-chart-body">
+                <canvas id="chart-age"></canvas>
+              </div>
+            </div>
+            <div class="statistics-chart-card chart-wide">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-primary-light text-primary">Symptoms</span>
+                <h3>Most Common Symptoms</h3>
+              </div>
+              <div class="statistics-chart-body">
+                <canvas id="chart-symptoms"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts Row 3 -->
+          <div class="statistics-charts-grid">
+            <div class="statistics-chart-card">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-teal-light text-teal">Source</span>
+                <h3>Consultation Source</h3>
+              </div>
+              <div class="statistics-chart-body">
+                <canvas id="chart-source"></canvas>
+              </div>
+            </div>
+            <div class="statistics-chart-card chart-wide">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-indigo-light text-indigo">AI</span>
+                <h3>AI Analytics</h3>
+              </div>
+              <div class="statistics-ai-body">
+                <div class="ai-metric">
+                  <div class="ai-metric-label">Total Transcripts</div>
+                  <div class="ai-metric-value" id="ai-transcripts">0</div>
+                </div>
+                <div class="ai-metric">
+                  <div class="ai-metric-label">Avg Transcript Length</div>
+                  <div class="ai-metric-value" id="ai-transcript-length">0 words</div>
+                </div>
+                <div class="ai-metric">
+                  <div class="ai-metric-label">Avg AI Processing Time</div>
+                  <div class="ai-metric-value" id="ai-processing-time">—</div>
+                </div>
+                <div class="ai-metric">
+                  <div class="ai-metric-label">Clinical Summaries Generated</div>
+                  <div class="ai-metric-value" id="ai-summaries">0</div>
+                </div>
+                <div class="ai-metric">
+                  <div class="ai-metric-label">Medication Recommendations</div>
+                  <div class="ai-metric-value" id="ai-medications">0</div>
+                </div>
+                <div class="ai-metric">
+                  <div class="ai-metric-label">AI Success Rate</div>
+                  <div class="ai-metric-value" id="ai-success-rate">0%</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Row: Recent Activity + Quick Insights -->
+          <div class="statistics-bottom-grid">
+            <!-- Recent Activity -->
+            <div class="statistics-chart-card">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-primary-light text-primary">Activity</span>
+                <h3>Recent Activity</h3>
+              </div>
+              <div class="statistics-activity-body">
+                <div class="statistics-activity-list" id="statistics-activity-list"></div>
+              </div>
+            </div>
+            <!-- Quick Insights -->
+            <div class="statistics-chart-card">
+              <div class="statistics-card-header">
+                <span class="card-badge bg-teal-light text-teal">Insights</span>
+                <h3>Quick Insights</h3>
+              </div>
+              <div class="statistics-insights-body" id="statistics-insights-body"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="settings-view" class="views-container view hidden">
       <div class="settings-container">
         <div class="settings-scroll" id="settings-scroll">
 
@@ -1087,11 +1298,12 @@ Patients
   <script>
     (function () {
       const navItems = document.querySelectorAll('.nav-item[data-view]');
-      const views = {
+const views = {
         'dashboard-view': document.getElementById('dashboard-view'),
         'new-consultation-view': document.getElementById('new-consultation-view'),
         'consultation-history-view': document.getElementById('consultation-history-view'),
         'patients-view': document.getElementById('patients-view'),
+        'statistics-view': document.getElementById('statistics-view'),
         'settings-view': document.getElementById('settings-view')
       };
 
@@ -1195,9 +1407,13 @@ window.__openDrawer = openDrawer;
     })();
   </script>
 
-  <!-- Core Scripts (existing functionality) -->
+<!-- Core Scripts (existing functionality) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="scenarios.js"></script>
   <script src="app.js"></script>
+
+  <!-- Statistics Dashboard (additive module — does not modify existing functionality) -->
+  <script src="statistics.js"></script>
 </body>
 </html>
 

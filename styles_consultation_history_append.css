@@ -344,8 +344,8 @@ NEW CONSULTATION PAGE (Patient intake step only)
 
 .new-consultation-container {
   height: 100%;
-  width: 78%;
-  max-width: 1160px;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
   padding: 28px 0 56px 0; /* bottom padding keeps the Continue button fully visible */
   display: flex;
@@ -700,7 +700,7 @@ PATIENTS MODULE (Patient Management page)
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1400px;
+  max-width: none;
   margin: 0 auto;
 }
 
