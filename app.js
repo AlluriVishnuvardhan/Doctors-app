@@ -40,13 +40,91 @@ document.addEventListener("DOMContentLoaded", () => {
   const fieldSummary    = document.getElementById("field-summary");
   const fieldImpression = document.getElementById("field-impression");
 
+  // New detailed/restored fields
+  const fieldSeverity   = document.getElementById("field-severity");
+  const fieldAllergies  = document.getElementById("field-allergies");
+  const fieldPrevIllnesses = document.getElementById("field-prev-illnesses");
+  const fieldCurrentMedications = document.getElementById("field-current-medications");
+  const fieldKnownAllergies = document.getElementById("field-known-allergies");
+  const fieldPastSurgeries = document.getElementById("field-past-surgeries");
+  const fieldFamilyHistory = document.getElementById("field-family-history");
+  const fieldDoctorNotes = document.getElementById("field-doctor-notes");
+  const fieldFollowup = document.getElementById("field-followup");
+
   // Medication recommendations UI
   const medRecStatus = document.getElementById("med-rec-status");
   const medRecDisclaimer = document.getElementById("med-rec-disclaimer");
   const medRecList = document.getElementById("med-rec-list");
   const fieldMedicines = document.getElementById("field-medicines");
 
+  // ── Patient information display (read-only) ────────────────────────────────
+  // These update the visible .patient-info-card elements from the hidden fields.
+  function updatePatientDisplayFields() {
+    const setDisplay = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = (val && String(val).trim()) ? String(val).trim() : '—';
+    };
+    const patientIdEl = document.getElementById('field-patient-id');
+    const patientPhoneEl = document.getElementById('field-patient-phone');
+    setDisplay('patient-id-display',   patientIdEl   ? patientIdEl.value   : '');
+    setDisplay('patient-name-display', fieldName     ? fieldName.value     : '');
+    setDisplay('patient-age-display',  fieldAge      ? fieldAge.value      : '');
+    setDisplay('patient-gender-display', fieldGender ? fieldGender.value   : '');
+    setDisplay('patient-phone-display', patientPhoneEl ? patientPhoneEl.value : '');
+  }
 
+  // ── Medical History sub-field parser ──────────────────────────────────────
+  // Parses the combined medical history text into the individual display fields.
+  // Supports simple section parsing or plain text fallback.
+  function parseMedicalHistoryIntoSubFields(rawText) {
+    const el = (id) => document.getElementById(id);
+    const setText = (id, val) => {
+      const e = el(id);
+      if (e) e.value = (val && String(val).trim()) ? String(val).trim() : '';
+    };
+    if (!rawText || !String(rawText).trim()) {
+      // Clear all
+      ['field-prev-illnesses','field-current-medications','field-known-allergies','field-past-surgeries','field-family-history'].forEach(id => setText(id, ''));
+      return;
+    }
+    const text = String(rawText);
+    // Try parsing known section labels
+    const sections = {
+      prevIllnesses:      '',
+      currentMedications: '',
+      knownAllergies:     '',
+      pastSurgeries:      '',
+      familyHistory:      '',
+    };
+    // Match common headings
+    const sectionRe = /(?:Previous(?:\s+Illnesses?)?|Past(?:\s+(?:Medical\s+)?History)?)[:\s]+(.*?)(?=\n(?:Current(?:\s+Medications?)?|Known(?:\s+Allergies?)?|Past(?:\s+Surger(?:y|ies))?|Family(?:\s+History)?|$))/is;
+    const medRe     = /Current(?:\s+Medications?)?[:\s]+(.*?)(?=\n(?:Known(?:\s+Allergies?)?|Past(?:\s+Surger(?:y|ies))?|Family(?:\s+History)?|$))/is;
+    const allergyRe = /(?:Known\s+)?Allergies?[:\s]+(.*?)(?=\n(?:Past(?:\s+Surger(?:y|ies))?|Family(?:\s+History)?|$))/is;
+    const surgeryRe = /Past(?:\s+Surger(?:y|ies))?[:\s]+(.*?)(?=\n(?:Family(?:\s+History)?|$))/is;
+    const familyRe  = /Family(?:\s+History)?[:\s]+(.*?)(?=$)/is;
+
+    const m1 = text.match(sectionRe);
+    const m2 = text.match(medRe);
+    const m3 = text.match(allergyRe);
+    const m4 = text.match(surgeryRe);
+    const m5 = text.match(familyRe);
+
+    const hasAny = m1 || m2 || m3 || m4 || m5;
+    if (hasAny) {
+      setText('field-prev-illnesses',     m1 ? m1[1].trim() : '');
+      setText('field-current-medications', m2 ? m2[1].trim() : '');
+      setText('field-known-allergies',     m3 ? m3[1].trim() : '');
+      setText('field-past-surgeries',      m4 ? m4[1].trim() : '');
+      setText('field-family-history',      m5 ? m5[1].trim() : '');
+    } else {
+      // No sections found: put full text in Previous Illnesses
+      setText('field-prev-illnesses',     text);
+      setText('field-current-medications', '');
+      setText('field-known-allergies',     '');
+      setText('field-past-surgeries',      '');
+      setText('field-family-history',      '');
+    }
+  }
 
 
   const insightsCard   = document.querySelector(".insights-card");
@@ -325,6 +403,18 @@ document.addEventListener("DOMContentLoaded", () => {
     fieldMedicalHistory.value = "";
     fieldSummary.value    = "Waiting for AI Analysis";
     fieldImpression.value = "Waiting for AI Analysis";
+
+    // Clear new extended medical fields
+    const _clearField = (id) => { const e = document.getElementById(id); if (e) e.value = ''; };
+    _clearField('field-severity');
+    _clearField('field-allergies');
+    _clearField('field-prev-illnesses');
+    _clearField('field-current-medications');
+    _clearField('field-known-allergies');
+    _clearField('field-past-surgeries');
+    _clearField('field-family-history');
+    _clearField('field-doctor-notes');
+    _clearField('field-followup');
 
 
     // Hide debug panel
@@ -998,6 +1088,15 @@ const payload = {
       fieldSummary,
       fieldImpression,
       fieldMedicines,
+      fieldSeverity,
+      fieldAllergies,
+      fieldPrevIllnesses,
+      fieldCurrentMedications,
+      fieldKnownAllergies,
+      fieldPastSurgeries,
+      fieldFamilyHistory,
+      fieldDoctorNotes,
+      fieldFollowup,
     ];
     fields.forEach(f => {
       if (!f) return;
@@ -1329,6 +1428,17 @@ function buildConsultationId() {
     fieldSummary.value = consultation.clinicalSummary || "";
     fieldImpression.value = consultation.clinicalImpression || "";
 
+    // Populate patient display cards
+    updatePatientDisplayFields();
+
+    // Parse medical history into sub-fields
+    parseMedicalHistoryIntoSubFields(consultation.medicalHistory || '');
+
+    // Populate extended clinical fields if present
+    const _setExtField = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+    _setExtField('field-doctor-notes', consultation.doctorNotes || '');
+    _setExtField('field-followup', consultation.followupAdvice || '');
+
     if (fieldMedicines) {
       fieldMedicines.value = consultation.suggestedMedicinesRaw ? String(consultation.suggestedMedicinesRaw) : "[]";
       // Persist medicines into list immediately
@@ -1646,6 +1756,14 @@ function buildConsultationId() {
         fieldDuration.value  = sarvam.duration || "";
         fieldMedicalHistory.value = sarvam.medical_history || "";
 
+        // Parse medical history into sub-fields
+        parseMedicalHistoryIntoSubFields(sarvam.medical_history || '');
+
+        // Populate severity and allergies if available
+        const _setSarvamField = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+        _setSarvamField('field-severity', sarvam.severity || '');
+        _setSarvamField('field-allergies', sarvam.allergies || '');
+
         const clinicalImpression = sarvam.clinical_impression || "";
         const clinicalSummary = sarvam.clinical_summary || "";
         const medicineRecs = sarvam.recommended_medicines || "";
@@ -1823,6 +1941,14 @@ function buildConsultationId() {
         fieldSymptoms.value  = data.symptoms     || "";
         fieldDuration.value  = data.duration     || "";
         fieldMedicalHistory.value = data.medicalHistory || "";
+
+        // Parse medical history into sub-fields
+        parseMedicalHistoryIntoSubFields(data.medicalHistory || '');
+
+        // Populate severity and allergies if available
+        const _setFallbackField = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+        _setFallbackField('field-severity', data.severity || '');
+        _setFallbackField('field-allergies', data.allergies || '');
 
 
         // Highlight filled fields
@@ -2123,14 +2249,52 @@ function buildConsultationId() {
       fieldSummary,
       fieldImpression,
       fieldMedicines,
+      fieldSeverity,
+      fieldAllergies,
+      fieldPrevIllnesses,
+      fieldCurrentMedications,
+      fieldKnownAllergies,
+      fieldPastSurgeries,
+      fieldFamilyHistory,
+      fieldDoctorNotes,
+      fieldFollowup,
     ];
 
     if (editing) {
-      fields.forEach(f => f.removeAttribute("readonly"));
+      fields.forEach(f => f && f.removeAttribute("readonly"));
       btnEditFields.classList.add("active");
       btnEditFields.querySelector("span").textContent = "Save Changes";
       showToast("✏️ Edit mode enabled.");
     } else {
+      // Reassemble medical history subfields into fieldMedicalHistory hidden value before save
+      if (fieldMedicalHistory) {
+        const parts = [];
+        if (fieldPrevIllnesses && fieldPrevIllnesses.value.trim()) {
+          parts.push(`Previous Illnesses: ${fieldPrevIllnesses.value.trim()}`);
+        }
+        if (fieldCurrentMedications && fieldCurrentMedications.value.trim()) {
+          parts.push(`Current Medications: ${fieldCurrentMedications.value.trim()}`);
+        }
+        if (fieldKnownAllergies && fieldKnownAllergies.value.trim()) {
+          parts.push(`Known Allergies: ${fieldKnownAllergies.value.trim()}`);
+        }
+        if (fieldPastSurgeries && fieldPastSurgeries.value.trim()) {
+          parts.push(`Past Surgeries: ${fieldPastSurgeries.value.trim()}`);
+        }
+        if (fieldFamilyHistory && fieldFamilyHistory.value.trim()) {
+          parts.push(`Family History: ${fieldFamilyHistory.value.trim()}`);
+        }
+        fieldMedicalHistory.value = parts.join("\n");
+      }
+
+      // Check fields and populate "No information available" default fallback if left blank
+      const checkAndSetFallback = (el) => {
+        if (el && !el.value.trim()) {
+          el.value = ""; // keep empty, placeholder in CSS/HTML handles display or we can set it
+        }
+      };
+      [fieldSeverity, fieldAllergies, fieldPrevIllnesses, fieldCurrentMedications, fieldKnownAllergies, fieldPastSurgeries, fieldFamilyHistory, fieldDoctorNotes, fieldFollowup].forEach(checkAndSetFallback);
+
       // Persist changes into UI cards
       // Medicines textarea stores JSON: [{medicineName, purpose}, ...] OR plain text
       try {
@@ -2172,7 +2336,7 @@ function buildConsultationId() {
         console.error("[Edit] medicines parse error:", e);
       }
 
-      fields.forEach(f => f.setAttribute("readonly", true));
+      fields.forEach(f => f && f.setAttribute("readonly", true));
       insightsCard.classList.remove("edit-mode-active");
       btnEditFields.classList.remove("active");
       btnEditFields.querySelector("span").textContent = "Edit Fields";
@@ -2198,6 +2362,8 @@ function buildConsultationId() {
 
       clinicalSummary: fieldSummary.value || "",
       clinicalImpression: fieldImpression.value || "",
+      doctorNotes: fieldDoctorNotes ? fieldDoctorNotes.value : "",
+      followupAdvice: fieldFollowup ? fieldFollowup.value : "",
 
       // May be JSON string (from AI) OR plain text (user edit)
       suggestedMedicinesRaw: (fieldMedicines && fieldMedicines.value) ? fieldMedicines.value : "",
@@ -2920,6 +3086,9 @@ if (clearSelectionBtn) {
         fieldName.value = name || (patient && patient.name) || "";
         fieldAge.value = age || (patient && patient.age) || "";
         fieldGender.value = gender || (patient && patient.gender) || "";
+
+        // Update the read-only patient display cards on the Dashboard.
+        updatePatientDisplayFields();
 
         // Store the selected patient as the current patient for this consultation.
         currentPatient = patient || null;

@@ -8,15 +8,24 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Stylesheet -->
-  <link rel="stylesheet" href="styles.css">
+<!-- Stylesheet -->
+<link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="styles_consultation_history_append.css">
+  <link rel="stylesheet" href="styles_responsive.css">
+  <link rel="stylesheet" href="styles_pro.css">
 </head>
 <body>
   <div class="app-container">
     <!-- TOP NAVIGATION BAR -->
     <header class="app-header">
-      <div class="header-brand">
+<div class="header-brand">
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="app-nav">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
         <div class="brand-logo">
           <!-- Stethoscope + AI Spark Icon -->
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -32,13 +41,9 @@
         </div>
       </div>
 
-      <!-- Quick Patient Case Scenarios Dropdown -->
-      <div class="scenario-selector-container">
-        <label for="scenario-select" class="selector-label">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-          Demo Scenarios
-        </label>
-        <select id="scenario-select" class="scenario-dropdown">
+<!-- Hidden scenario select (kept for existing JS functionality; visually hidden) -->
+      <div class="scenario-selector-hidden" aria-hidden="true">
+        <select id="scenario-select" class="scenario-dropdown" tabindex="-1">
           <option value="" disabled selected>Select a mock consult...</option>
           <option value="cardiology">Chest Tightness & Dyspnea (Cardiology)</option>
           <option value="pediatrics">Acute Ear Pain & High Fever (Pediatrics)</option>
@@ -59,11 +64,18 @@
           <span class="clinician-role">Internal Medicine</span>
         </div>
       </div>
-    </header>
+</header>
 
+    <!-- App shell: sidebar + main content -->
+    <div class="app-shell">
     <!-- PHASE 1: PROFESSIONAL HOSPITAL-STYLE NAVIGATION BAR (UI ONLY) -->
-    <nav class="app-nav" aria-label="Primary">
-      <div class="nav-inner">
+<div class="nav-backdrop" id="nav-backdrop"></div>
+    <nav class="app-nav" id="app-nav" aria-label="Primary">
+<div class="nav-inner">
+        <button type="button" class="sidebar-collapse-toggle" id="sidebar-collapse-toggle" aria-label="Toggle sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/></svg>
+          <span class="sidebar-toggle-label">Collapse</span>
+        </button>
         <div class="nav-menu" role="tablist" aria-label="Navigation">
           <button type="button" class="nav-item active" data-view="dashboard-view" role="tab" aria-selected="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -100,9 +112,11 @@
               <path d="M20 8v6" />
               <path d="M23 11h-6" />
             </svg>
-            Patients
+Patients
           </button>
-
+</div>
+        <div class="nav-spacer" aria-hidden="true"></div>
+        <div class="nav-menu nav-menu-bottom" role="tablist" aria-label="Bottom navigation">
           <button type="button" class="nav-item" data-view="settings-view" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" />
@@ -114,6 +128,7 @@
       </div>
     </nav>
 
+    <div class="app-shell-main">
     <div id="dashboard-view" class="views-container">
 
       <!-- DASHBOARD MAIN BODY -->
@@ -288,118 +303,167 @@
               </div>
             </div>
 
-            <div class="insights-scroll-content">
+<div class="insights-scroll-content">
               <div id="editing-consultation-badge" class="editing-consultation-badge hidden">Editing Consultation: —</div>
 <!-- Hidden patient_id field for consultation save payload -->
               <input type="hidden" id="field-patient-id" value="" />
               <!-- Hidden phone field for consultation save payload -->
               <input type="hidden" id="field-patient-phone" value="" />
-              <!-- Patient Demographics Info Cards -->
-              <div class="patient-profile-section">
-                <div class="patient-avatar-large">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
+
+              <!-- CARD 1: Patient Information -->
+              <div class="pro-card pro-card-patient-info">
+                <div class="pro-card-title">
+                  <span class="pro-card-icon bg-primary-light">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  </span>
+                  Patient Information
                 </div>
-                <div class="patient-fields-grid">
-                  <div class="field-item">
-                    <label for="field-name">Patient Name</label>
-                    <input type="text" id="field-name" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
-                  </div>
-                  <div class="field-item">
-                    <label for="field-age">Age</label>
-                    <input type="text" id="field-age" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
-                  </div>
-                  <div class="field-item">
-                    <label for="field-gender">Gender</label>
-                    <input type="text" id="field-gender" class="editable-field" value="" placeholder="Waiting for AI..." readonly>
+                <div class="pro-card-body">
+                  <!-- Hidden functional inputs (kept for existing JS compatibility) -->
+                  <input type="hidden" id="field-name" value="" />
+                  <input type="hidden" id="field-age" value="" />
+                  <input type="hidden" id="field-gender" value="" />
+
+                  <!-- Read-only patient demographic display cards -->
+                  <div class="patient-info-grid">
+                    <div class="patient-info-card">
+                      <div class="patient-info-label">Patient ID</div>
+                      <div class="patient-info-value" id="patient-id-display">Not Available</div>
+                    </div>
+                    <div class="patient-info-card">
+                      <div class="patient-info-label">Patient Name</div>
+                      <div class="patient-info-value" id="patient-name-display">Not Available</div>
+                    </div>
+                    <div class="patient-info-card">
+                      <div class="patient-info-label">Age</div>
+                      <div class="patient-info-value" id="patient-age-display">Not Available</div>
+                    </div>
+                    <div class="patient-info-card">
+                      <div class="patient-info-label">Gender</div>
+                      <div class="patient-info-value" id="patient-gender-display">Not Available</div>
+                    </div>
+                    <div class="patient-info-card">
+                      <div class="patient-info-label">Phone Number</div>
+                      <div class="patient-info-value" id="patient-phone-display">Not Available</div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div class="divider"></div>
-
-              <!-- Chief Complaint & Symptoms -->
-              <div class="clinical-details-block">
-                <div class="field-item full-width">
-                  <label for="field-complaint">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                    Chief Complaint
-                  </label>
-                  <textarea id="field-complaint" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
+              <!-- CARD 2: Symptoms -->
+              <div class="pro-card">
+                <div class="pro-card-title">
+                  <span class="pro-card-icon bg-red-light">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="18"/></svg>
+                  </span>
+                  Symptoms
                 </div>
-
-                <div class="field-item full-width mt-15">
-                  <label for="field-symptoms">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-                    Symptoms Identified
-                  </label>
-                  <textarea id="field-symptoms" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
-                </div>
-
-                <div class="field-item full-width mt-15">
-                  <label for="field-duration">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
-                    Duration
-                  </label>
-                  <textarea id="field-duration" class="editable-field text-area-field" rows="2" placeholder="Waiting for AI..." readonly></textarea>
-                </div>
-
-                <div class="field-item full-width mt-15">
-                  <label for="field-medical-history">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8"/><path d="M7 20h10"/><path d="M12 3v4"/></svg>
-                    Medical History
-                  </label>
-                  <textarea id="field-medical-history" class="editable-field text-area-field" rows="3" placeholder="Waiting for AI..." readonly></textarea>
+                <div class="pro-card-body">
+                  <div class="pro-field">
+                    <label for="field-complaint">
+                      <svg class="field-label-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                      Chief Complaint
+                    </label>
+                    <textarea id="field-complaint" class="editable-field text-area-field" rows="2" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <div class="pro-field">
+                    <label for="field-symptoms">
+                      <svg class="field-label-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                      Symptoms Identified
+                    </label>
+                    <textarea id="field-symptoms" class="editable-field text-area-field" rows="2" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <div class="pro-field">
+                    <label for="field-duration">
+                      <svg class="field-label-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                      Duration
+                    </label>
+                    <textarea id="field-duration" class="editable-field text-area-field" rows="2" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <!-- Hidden inputs to preserve JS backward-compatibility for these deleted fields -->
+                  <input type="hidden" id="field-severity" value="" />
+                  <input type="hidden" id="field-allergies" value="" />
                 </div>
               </div>
 
-              <div class="divider"></div>
-
-              <!-- AI Generated Analysis: Summary & Impression -->
-              <div class="clinical-analysis-block">
-                <div class="analysis-section-card">
-                  <div class="section-card-header">
-                    <div class="header-icon bg-primary-light">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                    </div>
-                    <h3>Clinical Summary</h3>
-                  </div>
-                  <div class="section-card-content">
-                    <textarea id="field-summary" class="editable-field text-area-field large" rows="4" readonly>Waiting for AI Analysis</textarea>
-                  </div>
+              <!-- CARD 3: Medical Information -->
+              <div class="pro-card">
+                <div class="pro-card-title">
+                  <span class="pro-card-icon bg-indigo-light">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8"/><path d="M7 20h10"/><path d="M12 3v4"/></svg>
+                  </span>
+                  Medical Information
                 </div>
-
-                <!-- Medication Recommendations (separate card below Clinical Summary) -->
-                <div class="analysis-section-card mt-15">
-                  <!-- Editable hidden storage for medicines -->
-                  <textarea id="field-medicines" class="editable-field text-area-field" rows="5" placeholder="Waiting for AI Analysis" readonly style="display:none;"></textarea>
-
-                  <div class="section-card-header">
-                    <div class="header-icon bg-teal-light">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 14a2 2 0 0 0 4 0"/><path d="M12 2v4"/><path d="M19.4 5.6 17.2 7.8"/><path d="M4.6 5.6 6.8 7.8"/><path d="M7 13v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-5"/><path d="M8 11h8"/></svg>
-                    </div>
-                    <h3>AI Suggested Medicines</h3>
+                <div class="pro-card-body">
+                  <!-- Hidden master field for backward-compatibility with JS -->
+                  <input type="hidden" id="field-medical-history" value="" />
+                  <div class="pro-field">
+                    <label for="field-prev-illnesses">Previous Medical History</label>
+                    <textarea id="field-prev-illnesses" class="editable-field text-area-field" rows="2" placeholder="Not Available" readonly></textarea>
                   </div>
-                  <div class="section-card-content">
+                  <div class="pro-field">
+                    <label for="field-current-medications">Current Medications</label>
+                    <textarea id="field-current-medications" class="editable-field text-area-field" rows="2" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <div class="pro-field">
+                    <label for="field-known-allergies">Allergies</label>
+                    <textarea id="field-known-allergies" class="editable-field text-area-field" rows="1" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <div class="pro-field">
+                    <label for="field-family-history">Family History</label>
+                    <textarea id="field-family-history" class="editable-field text-area-field" rows="1" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <!-- Hidden input to preserve JS backward-compatibility for past surgeries -->
+                  <input type="hidden" id="field-past-surgeries" value="" />
+                </div>
+              </div>
+
+              <!-- CARD 4: Medication Recommendation -->
+              <div class="pro-card">
+                <div class="pro-card-title">
+                  <span class="pro-card-icon bg-green-light">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16h6"></path><path d="M12 13v6"></path></svg>
+                  </span>
+                  Medication Recommendation
+                </div>
+                <div class="pro-card-body">
+                  <div class="pro-field">
+                    <label>Recommended Medicines</label>
+                    <!-- Editable hidden storage for medicines -->
+                    <textarea id="field-medicines" class="editable-field text-area-field" rows="5" placeholder="Not Available" readonly style="display:none;"></textarea>
                     <div class="med-rec-status" id="med-rec-status">Waiting for AI Analysis</div>
                     <div class="med-rec-disclaimer" id="med-rec-disclaimer">
                       <strong>Disclaimer:</strong> AI-generated recommendations are for informational purposes only and are not a medical prescription. Always consult a qualified healthcare professional before taking any medication.
                     </div>
                     <div class="med-rec-list" id="med-rec-list"></div>
                   </div>
-                </div>
-
-                <div class="analysis-section-card mt-15">
-                  <div class="section-card-header">
-                    <div class="header-icon bg-indigo-light">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                    </div>
-                    <h3>Clinical Impression & Plan</h3>
+                  <div class="pro-field">
+                    <label for="field-followup">Follow-up Advice</label>
+                    <textarea id="field-followup" class="editable-field text-area-field" rows="2" placeholder="Not Available" readonly></textarea>
                   </div>
-                  <div class="section-card-content">
-                    <textarea id="field-impression" class="editable-field text-area-field large" rows="5" readonly>Waiting for AI Analysis</textarea>
+                </div>
+              </div>
+
+              <!-- CARD 5: Clinical Summary -->
+              <div class="pro-card">
+                <div class="pro-card-title">
+                  <span class="pro-card-icon bg-teal-light">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  </span>
+                  Clinical Summary
+                </div>
+                <div class="pro-card-body">
+                  <div class="pro-field">
+                    <label for="field-summary">Clinical Summary</label>
+                    <textarea id="field-summary" class="editable-field text-area-field large" rows="4" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <div class="pro-field">
+                    <label for="field-impression">Clinical Impression</label>
+                    <textarea id="field-impression" class="editable-field text-area-field large" rows="4" placeholder="Not Available" readonly></textarea>
+                  </div>
+                  <div class="pro-field">
+                    <label for="field-doctor-notes">Doctor Notes</label>
+                    <textarea id="field-doctor-notes" class="editable-field text-area-field" rows="2" placeholder="Not Available" readonly></textarea>
                   </div>
                 </div>
               </div>
@@ -423,11 +487,13 @@
           <div class="timeline-progress-bar-fill" id="timeline-progress-fill" style="width: 0%;"></div>
           
           <div class="timeline-step pending" id="step-audio">
-            <div class="step-node">
-              <span class="step-number">1</span>
-              <span class="step-checkmark">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              </span>
+            <div class="step-node-wrap">
+              <div class="step-node">
+                <span class="step-number">1</span>
+                <span class="step-checkmark">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </div>
             </div>
             <div class="step-label-group">
               <span class="step-title">Audio Captured</span>
@@ -436,11 +502,13 @@
           </div>
 
           <div class="timeline-step pending" id="step-transcript">
-            <div class="step-node">
-              <span class="step-number">2</span>
-              <span class="step-checkmark">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              </span>
+            <div class="step-node-wrap">
+              <div class="step-node">
+                <span class="step-number">2</span>
+                <span class="step-checkmark">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </div>
             </div>
             <div class="step-label-group">
               <span class="step-title">Transcript Generated</span>
@@ -449,11 +517,13 @@
           </div>
 
           <div class="timeline-step pending" id="step-extraction">
-            <div class="step-node">
-              <span class="step-number">3</span>
-              <span class="step-checkmark">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              </span>
+            <div class="step-node-wrap">
+              <div class="step-node">
+                <span class="step-number">3</span>
+                <span class="step-checkmark">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </div>
             </div>
             <div class="step-label-group">
               <span class="step-title">Information Extracted</span>
@@ -462,14 +532,31 @@
           </div>
 
           <div class="timeline-step pending" id="step-summary">
-            <div class="step-node">
-              <span class="step-number">4</span>
-              <span class="step-checkmark">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              </span>
+            <div class="step-node-wrap">
+              <div class="step-node">
+                <span class="step-number">4</span>
+                <span class="step-checkmark">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </div>
             </div>
             <div class="step-label-group">
-              <span class="step-title">Summary Generated</span>
+              <span class="step-title">AI Analysis Completed</span>
+              <span class="step-status">Pending</span>
+            </div>
+          </div>
+
+          <div class="timeline-step pending" id="step-save">
+            <div class="step-node-wrap">
+              <div class="step-node">
+                <span class="step-number">5</span>
+                <span class="step-checkmark">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </div>
+            </div>
+            <div class="step-label-group">
+              <span class="step-title">Consultation Saved</span>
               <span class="step-status">Pending</span>
             </div>
           </div>
@@ -990,9 +1077,11 @@
     </div>
 
 
-    <!-- Notification Toast (owned by existing app.js) -->
+<!-- Notification Toast (owned by existing app.js) -->
     <div class="toast" id="toast-message"></div>
-  </div>
+    </div><!-- /app-shell-main -->
+    </div><!-- /app-shell -->
+  </div><!-- /app-container -->
 
   <!-- Minimal Phase-1 Navigation UI Script (does not depend on app.js) -->
   <script>
@@ -1006,7 +1095,7 @@
         'settings-view': document.getElementById('settings-view')
       };
 
-      function showView(viewKey) {
+function showView(viewKey) {
         Object.keys(views).forEach(k => {
           if (!views[k]) return;
           views[k].classList.toggle('hidden', k !== viewKey);
@@ -1017,6 +1106,77 @@
           btn.classList.toggle('active', active);
           btn.setAttribute('aria-selected', active ? 'true' : 'false');
         });
+
+        closeDrawer();
+      }
+
+      // ── Mobile / tablet drawer ────────────────────────────────────────
+      const navElement = document.getElementById('app-nav');
+      const navBackdrop = document.getElementById('nav-backdrop');
+      const menuToggle = document.getElementById('menu-toggle');
+
+      function openDrawer() {
+        if (!navElement || !navBackdrop) return;
+        navElement.classList.add('drawer-open');
+        navBackdrop.classList.add('drawer-backdrop-open');
+        document.body.classList.add('drawer-active');
+        if (menuToggle) menuToggle.setAttribute('aria-expanded', 'true');
+      }
+
+      function closeDrawer() {
+        if (!navElement || !navBackdrop) return;
+        navElement.classList.remove('drawer-open');
+        navBackdrop.classList.remove('drawer-backdrop-open');
+        document.body.classList.remove('drawer-active');
+        if (menuToggle) menuToggle.setAttribute('aria-expanded', 'false');
+      }
+
+      if (menuToggle) {
+        menuToggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (navElement && navElement.classList.contains('drawer-open')) {
+            closeDrawer();
+          } else {
+            openDrawer();
+          }
+        });
+      }
+
+      if (navBackdrop) {
+        navBackdrop.addEventListener('click', closeDrawer);
+      }
+
+window.__openDrawer = openDrawer;
+      window.__closeDrawer = closeDrawer;
+
+      // ── Desktop sidebar collapse (UI only) ──────────────────────────
+      const appShell = document.querySelector('.app-shell');
+      const collapseToggle = document.getElementById('sidebar-collapse-toggle');
+
+      function setSidebarCollapsed(collapsed) {
+        if (!appShell) return;
+        appShell.classList.toggle('sidebar-collapsed', collapsed);
+        if (collapseToggle) {
+          const label = collapseToggle.querySelector('.sidebar-toggle-label');
+          if (label) label.textContent = collapsed ? 'Expand' : 'Collapse';
+          collapseToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        }
+      }
+
+      if (collapseToggle) {
+        collapseToggle.addEventListener('click', () => {
+          const collapsed = !appShell.classList.contains('sidebar-collapsed');
+          setSidebarCollapsed(collapsed);
+          try {
+            localStorage.setItem('app-sidebar-collapsed', collapsed ? '1' : '0');
+          } catch (e) {}
+        });
+        // Restore preference on desktop only
+        if (window.matchMedia('(min-width: 992px)').matches) {
+          try {
+            if (localStorage.getItem('app-sidebar-collapsed') === '1') setSidebarCollapsed(true);
+          } catch (e) {}
+        }
       }
 
       navItems.forEach(btn => {

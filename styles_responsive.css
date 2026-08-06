@@ -1,0 +1,665 @@
+/* =========================================================
+   AI Clinical Assistant — Responsive Stylesheet
+   Desktop / Laptop / Tablet / Mobile
+   Pure CSS media queries. No JS layout hacks.
+   ========================================================= */
+
+/* ── Base responsive helpers ─────────────────────────────── */
+.app-container {
+  min-width: 0;
+}
+
+/* Ensure no horizontal overflow anywhere */
+html, body {
+  overflow-x: hidden;
+  width: 100%;
+}
+
+img, svg, canvas, video {
+  max-width: 100%;
+}
+
+/* Rounded, resizing cards with equal spacing (defaults) */
+.panel-card,
+.settings-card,
+.nc-card,
+.history-card,
+.patients-table-wrap,
+.analysis-section-card {
+  max-width: 100%;
+}
+
+/* Make default buttons touch-friendly on smaller screens */
+.btn,
+.btn-outline-small,
+.btn-text-action,
+.nav-item,
+.history-filter,
+.patients-page-btn {
+  min-height: 44px;
+}
+
+/* =========================================================
+   1. DESKTOP (≥1200px) — keep existing layout intact
+   Only minor safety overrides.
+   ========================================================= */
+@media (min-width: 1200px) {
+  .menu-toggle {
+    display: none;
+  }
+  .nav-backdrop {
+    display: none;
+  }
+  .app-nav {
+    display: flex;
+  }
+}
+
+/* =========================================================
+   2. LAPTOP (992px – 1199px) — same layout, tighter spacing
+   ========================================================= */
+@media (min-width: 992px) and (max-width: 1199px) {
+  .menu-toggle {
+    display: none;
+  }
+  .nav-backdrop {
+    display: none;
+  }
+  .app-nav {
+    display: flex;
+  }
+
+  .app-header {
+    padding: 0 20px;
+  }
+  .app-nav {
+    padding: 0 20px;
+  }
+  .dashboard-grid {
+    gap: 18px;
+    padding: 18px 20px;
+  }
+  .app-footer-timeline {
+    padding: 14px 20px 20px 20px;
+  }
+  .recording-controls {
+    gap: 10px;
+  }
+  .recording-controls .btn {
+    padding: 10px 12px;
+  }
+  .insights-actions {
+    gap: 6px;
+  }
+  .insights-actions .btn-outline-small {
+    padding: 6px 10px;
+  }
+  .patient-fields-grid {
+    grid-template-columns: 2fr 1fr;
+  }
+}
+
+/* =========================================================
+   3 & 4. TABLET (≤991px) + MOBILE (<768px) — drawer + stacks
+   ========================================================= */
+
+/* --- Shared tablet/mobile drawer behavior --- */
+@media (max-width: 991px) {
+  /* Hide the horizontal top nav; becomes an off-canvas drawer */
+  .app-nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 280px;
+    max-width: 82vw;
+    height: 100vh;
+    z-index: 1200;
+    background-color: var(--card-bg);
+    border-right: 1px solid var(--border-color);
+    box-shadow: 0 0 40px rgba(15, 23, 42, 0.18);
+    transform: translateX(-105%);
+    transition: transform 0.25s ease;
+    padding: 20px 16px;
+    display: block;
+    overflow-y: auto;
+  }
+
+  .app-nav.drawer-open {
+    transform: translateX(0);
+  }
+
+  .nav-inner {
+    justify-content: flex-start;
+    align-items: stretch;
+  }
+
+  .nav-menu {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .nav-item {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    justify-content: flex-start;
+    padding: 14px 16px;
+    border-radius: 12px;
+  }
+
+  /* Backdrop behind drawer */
+  .nav-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(2px);
+    z-index: 1100;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+  }
+
+  .nav-backdrop.drawer-backdrop-open {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Hamburger visible */
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--card-bg);
+    color: var(--text-primary);
+    cursor: pointer;
+    flex: 0 0 auto;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .menu-toggle:hover {
+    background: var(--primary-light);
+    border-color: rgba(37, 99, 235, 0.3);
+    color: var(--primary);
+  }
+
+  /* Header: logo + ☰ + profile; hide cloud status & scenario on small */
+  .app-header {
+    gap: 10px;
+  }
+
+  .scenario-selector-container {
+    display: none;
+  }
+
+  .clinician-info {
+    display: none;
+  }
+
+  .clinician-status-badge {
+    display: none;
+  }
+
+  /* Dashboard becomes a single vertical column */
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
+    padding: 16px;
+    gap: 20px;
+  }
+
+  .left-panel,
+  .right-panel {
+    height: auto;
+  }
+
+  .app-container {
+    height: auto;
+  }
+
+  body {
+    overflow-y: auto;
+    height: auto;
+  }
+
+  /* Timeline: place below content, not fixed */
+  .app-footer-timeline {
+    position: static;
+    height: auto;
+    padding: 16px;
+    border-top: 1px solid var(--border-color);
+    margin-top: 4px;
+  }
+
+  .dashboard-panel {
+    gap: 16px;
+  }
+}
+
+/* --- Mobile specific (<768px) --- */
+@media (max-width: 767px) {
+  .app-header {
+    padding: 10px 14px;
+  }
+
+  .brand-text h1 {
+    font-size: 1rem;
+  }
+
+  .brand-tagline {
+    display: none;
+  }
+
+  /* Recorder controls: stack full-width */
+  .recording-controls {
+    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .recording-controls .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Audio meta row wraps */
+  .audio-meta-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .audio-meta-row .meta-divider {
+    display: none;
+  }
+
+  /* Transcript: full width, min-height 250px, expandable */
+  .transcript-display-container {
+    height: auto;
+    max-height: none;
+    min-height: 250px;
+    max-height: 60vh;
+  }
+
+  .transcript-card {
+    height: auto;
+  }
+
+  /* Card headers wrap */
+  .card-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .transcript-header-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .insights-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  /* Patient profile info stacks */
+  .patient-profile-section {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .patient-avatar-large {
+    margin: 0 auto;
+  }
+
+  .patient-fields-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .field-item.full-width {
+    grid-column: span 1;
+  }
+
+  /* Buttons wrap automatically */
+  .insights-actions .btn,
+  .transcript-header-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  /* Timeline steps stack vertically */
+  .timeline-visual-track {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    gap: 16px;
+    background: none;
+    padding: 0;
+  }
+
+  .timeline-progress-bar-fill {
+    display: none;
+  }
+
+  .timeline-step {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    text-align: left;
+    width: 100%;
+  }
+
+  .timeline-step .step-node,
+  .timeline-step.active .step-node,
+  .timeline-step.completed .step-node {
+    margin-bottom: 0;
+  }
+
+  .step-label-group {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .timeline-meta {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Forms single-column */
+  .nc-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .patient-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-actions .btn {
+    width: 100%;
+  }
+
+  /* History toolbar stacks */
+  .history-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .history-search {
+    width: 100%;
+  }
+
+  .history-filters {
+    flex-wrap: wrap;
+  }
+
+  .patients-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .patients-count {
+    align-self: flex-end;
+  }
+
+  /* Modal actions stack */
+  .modal-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .modal-actions .btn {
+    width: 100%;
+  }
+
+  .details-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .nc-continue-row {
+    justify-content: stretch;
+  }
+
+  .nc-continue-btn {
+    width: 100%;
+  }
+
+.nc-selected-patient {
+    flex-wrap: wrap;
+  }
+
+  .nc-search-result {
+    flex-wrap: wrap;
+  }
+
+  /* Let sub-view containers flow naturally on small screens
+     (desktop rules use fixed heights / viewport calc) */
+  .settings-container,
+  .consultation-history-container,
+  .patients-container,
+  #new-consultation-view,
+  #patients-view {
+    height: auto;
+    max-height: none;
+  }
+
+  .settings-scroll {
+    overflow: visible;
+  }
+
+  .patients-table-wrap {
+    flex: 0 0 auto;
+  }
+}
+
+/* =========================================================
+   6. RESPONSIVE TABLES → CARDS (mobile)
+   Patients + Consultation History rows become cards.
+   ========================================================= */
+@media (max-width: 767px) {
+  /* ── Patients table → cards ── */
+  .patients-table-wrap {
+    overflow: visible;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .patients-table {
+    min-width: 0;
+    display: block;
+  }
+
+  .patients-table thead {
+    display: none;
+  }
+
+  .patients-table tbody {
+    display: block;
+  }
+
+  .patients-table tbody tr {
+    display: block;
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: var(--shadow-sm);
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+
+  .patients-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px dashed var(--border-color);
+    text-align: right;
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .patients-table tbody td:last-child {
+    border-bottom: none;
+  }
+
+/* Prepend label to each cell (CSS-only, no JS data-label needed) */
+  .patients-table tbody td:nth-child(1)::before { content: "Patient ID"; }
+  .patients-table tbody td:nth-child(2)::before { content: "Patient Name"; }
+  .patients-table tbody td:nth-child(3)::before { content: "Age"; }
+  .patients-table tbody td:nth-child(4)::before { content: "Gender"; }
+  .patients-table tbody td:nth-child(5)::before { content: "Phone Number"; }
+  .patients-table tbody td:nth-child(6)::before { content: "Total Consultations"; }
+  .patients-table tbody td:nth-child(7)::before { content: "Last Visit"; }
+
+  .patients-table tbody td::before {
+    font-size: 0.68rem;
+    font-weight: var(--fw-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    flex: 0 0 auto;
+    text-align: left;
+  }
+
+  .patients-table tbody td.actions-col {
+    display: block;
+    text-align: center;
+  }
+
+  .patients-table tbody td.actions-col::before {
+    content: "Actions";
+  }
+
+  .patients-row-actions {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  /* ── Consultation History cards already are cards; ensure stacking ── */
+  .history-list {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .history-card-compact {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .history-compact-actions {
+    width: 100%;
+    display: flex;
+  }
+
+  .history-compact-actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* =========================================================
+   7. Header content per breakpoint (refinements)
+   ========================================================= */
+
+/* Tablet: show ☰ + logo + profile only */
+@media (min-width: 768px) and (max-width: 991px) {
+  .app-header {
+    justify-content: space-between;
+  }
+  .clinician-info {
+    display: none;
+  }
+  .clinician-status-badge {
+    display: none;
+  }
+  .scenario-selector-container {
+    display: none;
+  }
+}
+
+/* Mobile: logo + ☰ + profile only */
+@media (max-width: 767px) {
+  .app-header {
+    justify-content: space-between;
+    flex-direction: row;
+    height: auto;
+  }
+  .header-brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .brand-text {
+    min-width: 0;
+  }
+  .brand-text h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .header-clinician .clinician-name {
+    display: none;
+  }
+  .header-clinician .clinician-role {
+    display: none;
+  }
+  .header-clinician {
+    gap: 8px;
+    flex: 0 0 auto;
+  }
+}
+
+/* =========================================================
+   8. Touch / interaction refinements
+   ========================================================= */
+@media (max-width: 991px) {
+  .btn,
+  .btn-outline-small,
+  .nav-item,
+  .history-filter,
+  .patients-page-btn {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .nav-item {
+    font-size: 0.9rem;
+  }
+}
+
+/* Prevent body scroll when drawer open on tablet/mobile */
+body.drawer-active {
+  overflow: hidden;
+}
+
+/* =========================================================
+   9. Keep consultation/history/patients/settings containers
+      from overflowing on smaller screens
+   ========================================================= */
+@media (max-width: 991px) {
+  .consultation-history-container,
+  .patients-container,
+  .settings-container,
+  .new-consultation-container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* Ensure the header nav never shows on tablet/mobile even if
+   display was forced elsewhere */
+@media (max-width: 991px) {
+  .app-nav {
+    display: block;
+  }
+}
