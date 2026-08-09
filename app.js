@@ -3,7 +3,12 @@
 // No mock, hardcoded, or fallback dialogue is ever generated.
 
 document.addEventListener("DOMContentLoaded", () => {
-  const API_BASE = "http://localhost:5000";
+  // Use the page's own origin so API calls are always same-origin. This is
+  // REQUIRED for the Flask session cookie to be sent reliably over both
+  // localhost and LAN access (http://192.168.x.x:5000); hardcoding
+  // localhost made /api/transcribe a cross-site request whose session cookie
+  // is dropped by the browser's SameSite=Lax default, causing a 401.
+  const API_BASE = window.location.origin;
 
   // ── UI Element References ──────────────────────────────────────────────────
   const scenarioSelect     = document.getElementById("scenario-select");
@@ -614,6 +619,23 @@ document.addEventListener("DOMContentLoaded", () => {
     return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  // Map a /api/transcribe error payload to a safe, friendly user-facing message.
+  // - Flask's @login_required returns HTTP 401 "unauthorized" when the session
+  //   cookie was not accepted (not logged in / session expired).
+  // - A Whisper/OpenAI provider auth error indicates a server config problem.
+  // - Anything else is treated as a generic transcription failure.
+  function friendlyTranscribeError(data, httpStatus) {
+    const errStr = String((data && data.error) || "");
+    const lower = errStr.toLowerCase();
+    if (httpStatus === 401 || lower.indexOf("unauthorized") !== -1 || lower.indexOf("please log in") !== -1) {
+      return "Session expired. Please sign in again.";
+    }
+    if (lower.indexOf("authentication failed") !== -1 || lower.indexOf("invalid api") !== -1 || lower.indexOf("api key") !== -1) {
+      return "Whisper authentication failed. Please check the server configuration.";
+    }
+    return data && data.error ? "Whisper transcription failed: " + data.error : "Whisper transcription failed. Please try again.";
+  }
+
   // ── START RECORDING ────────────────────────────────────────────────────────
   async function startRecording() {
     resetDashboard();
@@ -788,22 +810,28 @@ document.addEventListener("DOMContentLoaded", () => {
       const formData = new FormData();
       formData.append("audio", audioBlob, filename);
 
-      console.log(`[Whisper] Sending "${filename}" (${(audioBlob.size / 1024).toFixed(1)} KB) to /api/transcribe…`);
-      const response = await fetch(`${API_BASE}/api/transcribe`, { method: "POST", body: formData });
+console.log(`[Whisper] Sending "${filename}" (${(audioBlob.size / 1024).toFixed(1)} KB) to /api/transcribe…`);
+      // credentials: "include" ensures the authenticated Flask session cookie is sent,
+      // so the backend's @login_required guard passes (otherwise it returns 401 "unauthorized").
+      const response = await fetch(`${API_BASE}/api/transcribe`, { method: "POST", body: formData, credentials: "include" });
       const data     = await response.json();
       console.log("[Whisper] Response:", data);
+      // SAFE debug: confirm whether the authenticated request reached the backend
+      // and what status came back (helps diagnose Whisper 401 / session issues).
+      console.log(`[TRANSCRIBE DEBUG] /api/transcribe response status=${response.status}`);
 
       if (data.debug) updateDebugPanel({ ...data.debug, raw: JSON.stringify(data, null, 2) });
 
       if (data.error) {
+        const friendly = friendlyTranscribeError(data, response.status);
         updateTimelineStep(stepTranscript, "completed", "Done");
         animateProgressFill(48, 50, 300, null);
         timelineGlobalStatus.textContent = "Transcription Failed";
         timelineGlobalStatus.classList.remove("processing");
         timelinePercentage.textContent   = "50%";
         timelineProgressFill.style.width = "50%";
-        displayError(`Whisper Error: ${data.error}`);
-        showToast(`❌ ${data.error}`, 5000);
+        displayError(friendly);
+        showToast(`❌ ${friendly}`, 5000);
         resetRecordingButtons();
         return;
       }
@@ -1209,9 +1237,11 @@ function buildConsultationId() {
       // keep generatedAt consistent with payload.generatedAt usage in report_preview
       generatedAt: generatedAtSrc ? new Date(generatedAtSrc).toISOString() : new Date().toISOString(),
 
-      patientName: c.patientName ?? c.patient_name ?? "",
+patientName: c.patientName ?? c.patient_name ?? "",
       patientAge: c.age ?? c.age_years ?? c.patient_age ?? "",
       patientGender: c.gender ?? c.patient_gender ?? "",
+      patientId: c.patientId ?? c.patient_id ?? "",
+      patientPhone: c.patientPhone ?? c.phone ?? "",
 
       chiefComplaint: c.chiefComplaint ?? c.chief_complaint ?? "",
       symptoms: c.symptoms ?? "",
@@ -2166,18 +2196,24 @@ function buildConsultationId() {
     animateProgressFill(0, 48, 4000, null);
 
     try {
-      const formData = new FormData();
+const formData = new FormData();
       formData.append("audio", file, file.name);
 
-      const response = await fetch(`${API_BASE}/api/transcribe`, { method: "POST", body: formData });
+      // credentials: "include" ensures the authenticated Flask session cookie is sent
+      // so the backend's @login_required guard passes (otherwise it returns 401 "unauthorized").
+const response = await fetch(`${API_BASE}/api/transcribe`, { method: "POST", body: formData, credentials: "include" });
       const data     = await response.json();
       console.log("[Whisper] File upload response:", data);
+      // SAFE debug: confirm whether the authenticated request reached the backend
+      // and what status came back (helps diagnose Whisper 401 / session issues).
+      console.log(`[TRANSCRIBE DEBUG] /api/transcribe (upload) response status=${response.status}`);
 
       if (data.debug) updateDebugPanel({ ...data.debug, raw: JSON.stringify(data, null, 2) });
 
       if (data.error) {
-        displayError(`Whisper Error: ${data.error}`);
-        showToast(`❌ ${data.error}`, 5000);
+        const friendly = friendlyTranscribeError(data, response.status);
+        displayError(friendly);
+        showToast(`❌ ${friendly}`, 5000);
         updateTimelineStep(stepTranscript, "completed", "Done");
         timelineGlobalStatus.textContent = "Transcription Failed";
         timelineGlobalStatus.classList.remove("processing");
@@ -2351,9 +2387,11 @@ function buildConsultationId() {
       clinicalVersion: 1,
       generatedAt: new Date().toISOString(),
 
-      patientName: fieldName.value || "",
+patientName: fieldName.value || "",
       patientAge: fieldAge.value || "",
       patientGender: fieldGender.value || "",
+      patientId: (document.getElementById("field-patient-id") ? document.getElementById("field-patient-id").value : ""),
+      patientPhone: (document.getElementById("field-patient-phone") ? document.getElementById("field-patient-phone").value : ""),
 
       chiefComplaint: fieldComplaint.value || "",
       symptoms: fieldSymptoms.value || "",

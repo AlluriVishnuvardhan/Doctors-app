@@ -14,9 +14,12 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-from flask import Flask, request, jsonify, send_from_directory, send_file
+import functools
+
+from flask import Flask, request, jsonify, send_from_directory, send_file, session
 from flask_cors import CORS
 from dotenv import load_dotenv
+from werkzeug.security import check_password_hash
 
 from sarvamai import SarvamAI
 
@@ -36,6 +39,21 @@ from database import (
     delete_patient,
     get_patient_consultation_stats,
     update_patient_timestamp,
+    # Authentication feature
+    initialize_users_database,
+    seed_default_users,
+    get_user_by_email,
+    get_user_by_id,
+    get_all_users,
+    create_user,
+    update_user,
+    delete_user,
+    reset_user_password,
+update_last_login,
+    change_password,
+    set_user_status,
+    add_audit_log,
+    get_audit_logs,
 )
 
 
@@ -85,7 +103,84 @@ except Exception as e:
 
 # ─── Flask app ────────────────────────────────────────────────────────────────
 app = Flask(__name__, static_folder=str(BASE_DIR), static_url_path="")
-CORS(app)
+CORS(app, supports_credentials=True)
+app.secret_key = os.getenv("SECRET_KEY", "ai-clinical-assistant-secret-key-change-me")
+
+# ─── Session cookie configuration ────────────────────────────────────────
+# The app is accessed over same-origin HTTP (localhost or LAN like
+# http://192.168.x.x:5000). The session cookie must remain reachable for
+# /api/transcribe's @login_required to see the login session.
+app.config["SESSION_COOKIE_NAME"] = "session"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# HTTP LAN development (no HTTPS) → cookie must NOT require secure.
+app.config["SESSION_COOKIE_SECURE"] = False
+# Keep the cookie host-only. Do NOT set SESSION_COOKIE_DOMAIN to localhost
+# or a LAN IP; a fixed domain would make the cookie unreachable from other
+# hostnames. Leaving it unset keeps it scoped to the exact host that logged in.
+app.config["SESSION_COOKIE_PATH"] = "/"
+app.config["SESSION_COOKIE_DOMAIN"] = None
+
+
+# ─── Initialize users & audit tables + seed default users ────────────────────
+def init_auth_database():
+    try:
+        initialize_users_database()
+        seed_default_users()
+        log.info("✅ Users & audit tables initialized (default users seeded if empty)")
+    except Exception as e:
+        log.error(f"❌ Failed to initialize auth database: {e}")
+
+
+init_auth_database()
+
+
+# ─── Auth decorators ─────────────────────────────────────────────────────────
+def login_required(f):
+    @functools.wraps(f)
+    def wrapped(*args, **kwargs):
+        user_id = session.get("user_id")
+        user = get_user_by_id(user_id) if user_id else None
+        # SAFE debug: never log session cookie value, SECRET_KEY, passwords,
+        # API keys, or Authorization headers. Only boolean + safe user id.
+        log.info("[AUTH DEBUG] login_required: authenticated=%s session user_id=%s",
+                 "true" if user else "false", user.get("user_id", "-") if user else "-")
+        if not user:
+            return jsonify({"error": "unauthorized", "message": "Please log in."}), 401
+        if str(user.get("status", "Active")).lower() not in ("active", "enabled", "1"):
+            return jsonify({"error": "disabled", "message": "This account has been disabled."}), 403
+        return f(*args, **kwargs)
+    return wrapped
+
+
+def role_required(*roles):
+    def decorator(f):
+        @functools.wraps(f)
+        def wrapped(*args, **kwargs):
+            user_id = session.get("user_id")
+            user = get_user_by_id(user_id) if user_id else None
+            if not user:
+                return jsonify({"error": "unauthorized", "message": "Please log in."}), 401
+            role = str(user.get("role", "")).lower()
+            if not any(r.lower() == role for r in roles):
+                return jsonify({"error": "forbidden", "message": "You do not have permission to access this resource."}), 403
+            return f(*args, **kwargs)
+        return wrapped
+    return decorator
+
+
+def _client_ip():
+    return request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+
+
+def _audit(module, action, details="", ip=""):
+    user = session.get("user_id", "")
+    role = ""
+    if user:
+        u = get_user_by_id(user)
+        if u:
+            role = u.get("role", "")
+    add_audit_log(module, action, user=user, role=role, details=details, ip_address=ip or _client_ip())
 
 
 # ─── Static file serving ──────────────────────────────────────────────────────
@@ -143,8 +238,13 @@ def detect_audio_extension_and_validate(
 
 # ─── /api/transcribe (UNCHANGED Whisper pipeline) ─────────────────────────────
 @app.route("/api/transcribe", methods=["POST"])
+@login_required
 def transcribe():
     """Receives audio blob, saves for debugging, converts to WAV using FFmpeg, transcribes with local Whisper."""
+    # SAFE debug: only confirms the authenticicated transcribe request reached
+    # the backend. Does not log audio content, cookies, or secrets.
+    log.info("[TRANSCRIBE DEBUG] authenticated transcription request received; session user_id=%s",
+             session.get("user_id", "-"))
     if whisper_model is None:
         return jsonify({"error": "Whisper model failed to load. Check server startup logs."}), 500
 
@@ -499,6 +599,7 @@ def transcribe():
 
 # ─── /api/analyze ─────────────────────────────────────────────────────────────
 @app.route("/api/analyze", methods=["POST"])
+@login_required
 def analyze():
     body = request.get_json()
 
@@ -526,6 +627,7 @@ def analyze():
 
 # ─── /api/analyze_conversation ─────────────────────────────────────────────
 @app.route("/api/analyze_conversation", methods=["POST"])
+@login_required
 def analyze_conversation():
     body = request.get_json()
     if not body:
@@ -891,6 +993,7 @@ def status():
 
 # ─── /api/medication_recommendations (unchanged) ────────────────────────────
 @app.route("/api/medication_recommendations", methods=["POST"])
+@login_required
 def medication_recommendations():
     body = request.get_json() or {}
     symptoms = (body.get("symptoms") or "").strip()
@@ -932,6 +1035,7 @@ def medication_recommendations():
 
 # ─── /api/debug/audio ─────────────────────────────────────────────────────────
 @app.route("/api/debug/audio")
+@login_required
 def list_debug_audio():
     files = []
     for f in sorted(DEBUG_AUDIO_DIR.iterdir()):
@@ -947,6 +1051,7 @@ def list_debug_audio():
 
 
 @app.route("/api/settings", methods=["GET"])
+@login_required
 def get_settings_api():
     """Return persisted UI settings from local sqlite DB (Task 4)."""
     try:
@@ -1370,8 +1475,336 @@ def post_settings_api():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# AUTHENTICATION & USER MANAGEMENT API
+# ══════════════════════════════════════════════════════════════════════════
+
+def _safe_user(user):
+    """Return a user dict WITHOUT password_hash."""
+    if not user:
+        return None
+    return {
+        "user_id": user.get("user_id"),
+        "full_name": user.get("full_name"),
+        "email": user.get("email"),
+        "role": user.get("role"),
+        "specialization": user.get("specialization"),
+        "phone": user.get("phone"),
+        "status": user.get("status"),
+        "created_at": user.get("created_at"),
+        "updated_at": user.get("updated_at"),
+        "last_login": user.get("last_login"),
+    }
+
+
+@app.route("/api/auth/register", methods=["POST"])
+def auth_register():
+    """Public self-service registration for the landing page 'Create Account'."""
+    body = request.get_json(silent=True) or {}
+    full_name = (body.get("full_name") or "").strip()
+    email = (body.get("email") or "").strip()
+    phone = (body.get("phone") or "").strip()
+    password = body.get("password") or ""
+    confirm_password = body.get("confirm_password") if body.get("confirm_password") is not None else password
+    role = (body.get("role") or "").strip()
+    specialization = (body.get("specialization") or "").strip()
+
+    # ── Validation ─────────────────────────────────────────────
+    if not full_name:
+        return jsonify({"success": False, "error": "Full name is required."}), 400
+    if not email or not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
+        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
+    if not password:
+        return jsonify({"success": False, "error": "Password is required."}), 400
+    if role not in ("Doctor", "Receptionist", "Administrator"):
+        return jsonify({"success": False, "error": "Role must be Doctor, Receptionist, or Administrator."}), 400
+    if role == "Doctor" and not specialization:
+        return jsonify({"success": False, "error": "Specialization is required for doctors."}), 400
+
+    # Strong password rules: min 8 chars, 1 uppercase, 1 lowercase, 1 number, 1 special
+    if len(password) < 8:
+        return jsonify({"success": False, "error": "Password must be at least 8 characters."}), 400
+    if not re.search(r"[A-Z]", password):
+        return jsonify({"success": False, "error": "Password must include at least one uppercase letter."}), 400
+    if not re.search(r"[a-z]", password):
+        return jsonify({"success": False, "error": "Password must include at least one lowercase letter."}), 400
+    if not re.search(r"\d", password):
+        return jsonify({"success": False, "error": "Password must include at least one number."}), 400
+    if not re.search(r"[^A-Za-z0-9]", password):
+        return jsonify({"success": False, "error": "Password must include at least one special character."}), 400
+    if password != confirm_password:
+        return jsonify({"success": False, "error": "Passwords do not match."}), 400
+
+    # ── Email uniqueness ───────────────────────────────────────
+    if get_user_by_email(email):
+        return jsonify({"success": False, "error": "A user with this email already exists."}), 400
+
+    # ── Create user ────────────────────────────────────────────
+    try:
+        user = create_user(full_name, email, password, role, specialization, phone)
+    except Exception as e:
+        log.exception("[Register] Failed to create user")
+        return jsonify({"success": False, "error": "Could not create account. Please try again."}), 500
+
+    add_audit_log(
+        "Authentication",
+        "User Registered",
+        user=user.get("user_id"),
+        role=role,
+        details="Self-registration for " + email + " (" + role + ")",
+        ip_address=_client_ip(),
+    )
+
+    return jsonify({
+        "success": True,
+        "message": "Account created successfully.",
+        "user": _safe_user(user),
+    }), 201
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def auth_login():
+    body = request.get_json(silent=True) or {}
+    email = (body.get("email") or "").strip()
+    password = body.get("password") or ""
+    remember = bool(body.get("remember"))
+
+    if not email or not password:
+        return jsonify({"success": False, "error": "Email and password are required."}), 400
+
+    user = get_user_by_email(email)
+    if not user:
+        return jsonify({"success": False, "error": "Invalid email or password."}), 401
+
+    if str(user.get("status", "Active")).lower() not in ("active", "enabled", "1"):
+        return jsonify({"success": False, "error": "This account has been disabled. Contact the administrator."}), 403
+
+    stored_hash = user.get("password_hash") or ""
+    if not check_password_hash(stored_hash, password):
+        return jsonify({"success": False, "error": "Invalid email or password."}), 401
+
+    session.clear()
+    session["user_id"] = user.get("user_id")
+    session["full_name"] = user.get("full_name")
+    session["role"] = user.get("role")
+    session["specialization"] = user.get("specialization")
+    session["login_time"] = datetime.datetime.now().isoformat()
+    session.permanent = bool(remember)
+    if remember:
+        app.permanent_session_lifetime = datetime.timedelta(days=30)
+    else:
+        app.permanent_session_lifetime = datetime.timedelta(hours=8)
+
+    update_last_login(user.get("user_id"))
+    add_audit_log("Authentication", "User Login", user=user.get("user_id"), role=user.get("role"),
+                  details="Login for " + user.get("email", ""), ip_address=_client_ip())
+
+    # SAFE debug (never log session cookie, SECRET_KEY, passwords, or API keys)
+    log.info("[AUTH DEBUG] login successful: true | session user_id=%s | session email=%s | session cookie configured: true",
+             user.get("user_id", "-"), user.get("email", "-"))
+
+    return jsonify({"success": True, "user": _safe_user(user), "message": "Login successful."}), 200
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+@login_required
+def auth_logout():
+    user_id = session.get("user_id")
+    user = get_user_by_id(user_id) if user_id else None
+    email = (user or {}).get("email", "")
+    add_audit_log("Authentication", "Logout", user=user_id, role=(user or {}).get("role", ""),
+                  details="Logout for " + email, ip_address=_client_ip())
+    session.clear()
+    return jsonify({"success": True, "message": "Logged out successfully."}), 200
+
+
+@app.route("/api/auth/me", methods=["GET"])
+@login_required
+def auth_me():
+    user = get_user_by_id(session.get("user_id"))
+    if not user:
+        session.clear()
+        return jsonify({"error": "unauthorized", "message": "Please log in."}), 401
+    return jsonify({"user": _safe_user(user), "login_time": session.get("login_time")}), 200
+
+
+@app.route("/api/auth/forgot-password", methods=["POST"])
+def auth_forgot_password():
+    body = request.get_json(silent=True) or {}
+    email = (body.get("email") or "").strip()
+    new_password = body.get("new_password") or ""
+    confirm_password = body.get("confirm_password") or ""
+
+    if not email:
+        return jsonify({"success": False, "error": "Email is required."}), 400
+    if not new_password:
+        return jsonify({"success": False, "error": "New password is required."}), 400
+    if len(new_password) < 6:
+        return jsonify({"success": False, "error": "Password must be at least 6 characters."}), 400
+    if new_password != confirm_password:
+        return jsonify({"success": False, "error": "Passwords do not match."}), 400
+
+    user = get_user_by_email(email)
+    if not user:
+        return jsonify({"success": False, "error": "No account exists with this email address."}), 404
+
+    reset_user_password(user.get("user_id"), new_password)
+    add_audit_log("Authentication", "Password Changed (Forgot)", user=user.get("user_id"), role=user.get("role", ""),
+                  details="Password reset for " + email, ip_address=_client_ip())
+    return jsonify({"success": True, "message": "Password reset successfully. Please log in."}), 200
+
+
+@app.route("/api/auth/change-password", methods=["POST"])
+@login_required
+def auth_change_password():
+    body = request.get_json(silent=True) or {}
+    current_password = body.get("current_password") or ""
+    new_password = body.get("new_password") or ""
+    confirm_password = body.get("confirm_password") or ""
+
+    if not current_password:
+        return jsonify({"success": False, "error": "Current password is required."}), 400
+    if not new_password:
+        return jsonify({"success": False, "error": "New password is required."}), 400
+    if len(new_password) < 6:
+        return jsonify({"success": False, "error": "Password must be at least 6 characters."}), 400
+    if new_password != confirm_password:
+        return jsonify({"success": False, "error": "Passwords do not match."}), 400
+
+    user = get_user_by_id(session.get("user_id"))
+    if not user:
+        return jsonify({"success": False, "error": "User not found."}), 404
+    if not check_password_hash(user.get("password_hash") or "", current_password):
+        return jsonify({"success": False, "error": "Current password is incorrect."}), 400
+
+    change_password(user.get("user_id"), new_password)
+    add_audit_log("Authentication", "Password Changed", user=user.get("user_id"), role=user.get("role", ""),
+                  details="User " + user.get("email", "") + " changed password", ip_address=_client_ip())
+    return jsonify({"success": True, "message": "Password changed successfully."}), 200
+
+
+# ─── User Management (Admin only) ─────────────────────────────────────────
+@app.route("/api/users", methods=["GET"])
+@role_required("Administrator")
+def api_get_users():
+    users = get_all_users()
+    return jsonify([_safe_user(u) for u in (users or [])]), 200
+
+
+@app.route("/api/users", methods=["POST"])
+@role_required("Administrator")
+def api_create_user():
+    body = request.get_json(silent=True) or {}
+    full_name = (body.get("full_name") or "").strip()
+    email = (body.get("email") or "").strip()
+    password = body.get("password") or ""
+    role = (body.get("role") or "").strip()
+    specialization = (body.get("specialization") or "").strip()
+    phone = (body.get("phone") or "").strip()
+
+    if not full_name or not email or not password or not role:
+        return jsonify({"success": False, "error": "Full name, email, password and role are required."}), 400
+    if len(password) < 6:
+        return jsonify({"success": False, "error": "Password must be at least 6 characters."}), 400
+    if get_user_by_email(email):
+        return jsonify({"success": False, "error": "A user with this email already exists."}), 400
+
+    user = create_user(full_name, email, password, role, specialization, phone)
+    add_audit_log("User Management", "User Added", user=session.get("user_id"), role="Administrator",
+                  details="Added user " + email + " (" + role + ")", ip_address=_client_ip())
+    return jsonify({"success": True, "user": _safe_user(user), "message": "User added successfully."}), 200
+
+
+@app.route("/api/users/<user_id>", methods=["PUT"])
+@role_required("Administrator")
+def api_update_user(user_id):
+    body = request.get_json(silent=True) or {}
+    existing = get_user_by_id(user_id)
+    if not existing:
+        return jsonify({"success": False, "error": "User not found."}), 404
+
+    updated = update_user(
+        user_id,
+        full_name=body.get("full_name") if body.get("full_name") is not None else None,
+        email=body.get("email") if body.get("email") is not None else None,
+        role=body.get("role") if body.get("role") is not None else None,
+        specialization=body.get("specialization") if body.get("specialization") is not None else None,
+        phone=body.get("phone") if body.get("phone") is not None else None,
+        status=body.get("status") if body.get("status") is not None else None,
+    )
+    add_audit_log("User Management", "User Updated", user=session.get("user_id"), role="Administrator",
+                  details="Updated user " + existing.get("email", ""), ip_address=_client_ip())
+    return jsonify({"success": True, "user": _safe_user(updated), "message": "User updated successfully."}), 200
+
+
+@app.route("/api/users/<user_id>/status", methods=["POST"])
+@role_required("Administrator")
+def api_user_status(user_id):
+    body = request.get_json(silent=True) or {}
+    status = (body.get("status") or "").strip()
+    if status not in ("Active", "Disabled"):
+        return jsonify({"success": False, "error": "Status must be Active or Disabled."}), 400
+    existing = get_user_by_id(user_id)
+    if not existing:
+        return jsonify({"success": False, "error": "User not found."}), 404
+    if user_id == session.get("user_id"):
+        return jsonify({"success": False, "error": "You cannot disable your own account."}), 400
+
+    updated = set_user_status(user_id, status)
+    add_audit_log("User Management", "User Disabled" if status == "Disabled" else "User Enabled",
+                  user=session.get("user_id"), role="Administrator",
+                  details="Set " + existing.get("email", "") + " to " + status, ip_address=_client_ip())
+    return jsonify({"success": True, "user": _safe_user(updated), "message": "User " + status.lower() + "."}), 200
+
+
+@app.route("/api/users/<user_id>/reset-password", methods=["POST"])
+@role_required("Administrator")
+def api_user_reset_password(user_id):
+    body = request.get_json(silent=True) or {}
+    new_password = body.get("new_password") or ""
+    if not new_password:
+        return jsonify({"success": False, "error": "New password is required."}), 400
+    if len(new_password) < 6:
+        return jsonify({"success": False, "error": "Password must be at least 6 characters."}), 400
+    existing = get_user_by_id(user_id)
+    if not existing:
+        return jsonify({"success": False, "error": "User not found."}), 404
+
+    reset_user_password(user_id, new_password)
+    add_audit_log("User Management", "Password Changed", user=session.get("user_id"), role="Administrator",
+                  details="Admin reset password for " + existing.get("email", ""), ip_address=_client_ip())
+    return jsonify({"success": True, "message": "Password reset successfully."}), 200
+
+
+@app.route("/api/users/<user_id>", methods=["DELETE"])
+@role_required("Administrator")
+def api_delete_user(user_id):
+    existing = get_user_by_id(user_id)
+    if not existing:
+        return jsonify({"success": False, "error": "User not found."}), 404
+    if user_id == session.get("user_id"):
+        return jsonify({"success": False, "error": "You cannot delete your own account."}), 400
+
+    delete_user(user_id)
+    add_audit_log("User Management", "User Deleted", user=session.get("user_id"), role="Administrator",
+                  details="Deleted user " + existing.get("email", ""), ip_address=_client_ip())
+    return jsonify({"success": True, "message": "User deleted successfully."}), 200
+
+
+# ─── Audit Log (Admin only) ────────────────────────────────────────────────
+@app.route("/api/audit-logs", methods=["GET"])
+@role_required("Administrator")
+def api_audit_logs():
+    limit = request.args.get("limit", 200)
+    try:
+        limit = int(limit)
+    except Exception:
+        limit = 200
+    return jsonify(get_audit_logs(limit=limit)), 200
+
+
 if __name__ == "__main__":
-    print(f"\n{'='*60}")
+    print("=" * 60)
     print("  AI Clinical Assistant — Local Backend")
     print(f"  Whisper Model : {WHISPER_MODEL} (runs on CPU, no GPU needed)")
     print(f"  Ollama URL    : {OLLAMA_URL} (optional, for better AI analysis)")

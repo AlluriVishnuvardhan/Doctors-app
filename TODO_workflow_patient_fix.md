@@ -1,20 +1,21 @@
-# Workflow Patient-Identity Fix — TODO
+# TODO — EMR Polish Implementation
 
-## Goal
-Keep patient identity (Patient ID, Name, Age, Gender, Phone) consistent from
-New Consultation → Dashboard → Save → History → Patients → Reports.
+## Approved Plan
+1. **Reports**: Add Patient ID + Phone Number to report payload and report_preview.html layout.
+   - `app.js` `buildDashboardReportPayloadFromConsultation()` → add `patientId`, `patientPhone`.
+   - `app.js` `btnExportPdf` payload → add `patientId`, `patientPhone`.
+   - `report_preview.html` → add Patient ID / Phone Number fields + populate.
+2. **Dashboard edit restore**: `loadConsultationIntoDashboard()` → restore `#field-patient-id` / `#field-patient-phone`.
+3. **Consultation History**: Show friendly date/time on history cards (`renderConsultationHistory()`).
+4. **UI cleanup**: Replace demo overlay text in `index.html`.
 
-## Steps
-- [ ] 1. app.js: `resetDashboard()` preserves patient demographic fields
-      (Name/Age/Gender) — only clears medical + transcript/recording state.
-- [ ] 2. app.js: AI fallback path no longer overwrites patient demographics.
-- [ ] 3. app.js: `onClickSaveConsultation` always creates a new Consultation ID.
-- [ ] 4. app.js: `buildConsultationId()` unique per day (parse max seq).
-- [ ] 5. app.js: report payloads include patientId, phone, consultationDate,
-      transcript, doctorNotes (= clinical impression + summary).
-- [ ] 6. app.js: `loadConsultationIntoDashboard` restores hidden patient-id/phone.
-- [ ] 7. app.js: Dashboard Edit Fields keeps patient demographics read-only
-      (only AI medical fields editable).
-- [ ] 8. report_preview.html: display Patient ID, Phone, Consultation Date,
-      Transcript, Doctor Notes.
-- [ ] 9. Verify full workflow end-to-end.
+## Do NOT modify
+Backend architecture, DB schema, AI workflow, recording logic, existing APIs, consultation workflow.
+
+## Status
+- [ ] 1. Reports payload (app.js) — patientId + patientPhone
+- [ ] 2. report_preview.html layout + population
+- [ ] 3. loadConsultationIntoDashboard restore patient fields
+- [ ] 4. renderConsultationHistory friendly date/time
+- [ ] 5. index.html demo overlay text
+- [ ] 6. Verify all changes

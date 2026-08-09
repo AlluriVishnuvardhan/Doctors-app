@@ -237,8 +237,8 @@
 
 /* ── New Consultation / Patient Setup ──────────────────────── */
 .patient-setup-container {
-  width: 95%;
-  max-width: 1450px;
+  width: 100%;
+  max-width: none;
   margin: 16px auto;
   padding: 16px;
   display: flex;
@@ -248,8 +248,8 @@
 
 /* ── Patients List ────────────────────────────────────────── */
 .patients-list-container {
-  width: 95%;
-  max-width: 1450px;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
 }
 

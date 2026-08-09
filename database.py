@@ -1,5 +1,8 @@
 import sqlite3
+import datetime
 from pathlib import Path
+
+from werkzeug.security import generate_password_hash, check_password_hash
 
 # Database file required by spec
 DB_FILE_NAME = "clinic.db"
@@ -19,7 +22,7 @@ def get_db_connection():
 
 
 def _consultations_expected_columns():
-    # TASK 3 schema (exact column names)
+    # TASK 3 schema (exact column names) + auth ownership columns
     return [
         ("consultation_id", "TEXT"),
         ("patient_id", "TEXT"),
@@ -40,6 +43,10 @@ def _consultations_expected_columns():
         ("transcript", "TEXT"),
         ("status", "TEXT"),
         ("consultation_date", "TEXT"),
+        ("created_by_user_id", "TEXT"),
+        ("doctor_role", "TEXT"),
+        ("specialization", "TEXT"),
+        ("updated_at", "TEXT"),
     ]
 
 
@@ -137,7 +144,7 @@ def initialize_database():
                 """
             )
 
-        # Ensure status default semantics for existing NULLs.
+# Ensure status default semantics for existing NULLs.
         if "status" in existing_cols:
             cur.execute(
                 """
@@ -152,6 +159,376 @@ def initialize_database():
     except Exception:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+# ─── Users & Audit (Authentication Feature) ─────────────────────────────────
+USERS_EXPECTED_COLUMNS = [
+    ("user_id", "TEXT"),
+    ("full_name", "TEXT"),
+    ("email", "TEXT"),
+    ("password_hash", "TEXT"),
+    ("role", "TEXT"),
+    ("specialization", "TEXT"),
+    ("phone", "TEXT"),
+    ("status", "TEXT"),
+    ("created_at", "TEXT"),
+    ("updated_at", "TEXT"),
+    ("last_login", "TEXT"),
+]
+
+
+def initialize_users_database():
+    """Create/upgrade the users and audit_log tables. Seeds default users if empty."""
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+
+        # Users table
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT PRIMARY KEY,
+                full_name TEXT,
+                email TEXT UNIQUE,
+                password_hash TEXT,
+                role TEXT,
+                specialization TEXT,
+                phone TEXT,
+                status TEXT,
+                created_at TEXT,
+                updated_at TEXT,
+                last_login TEXT
+            )
+            """
+        )
+
+        # Audit log table
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS audit_log (
+                log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT,
+                user TEXT,
+                role TEXT,
+                module TEXT,
+                action TEXT,
+                details TEXT,
+                ip_address TEXT
+            )
+            """
+        )
+
+        # Safe migration: add missing users columns
+        user_cols = _table_columns(conn, "users")
+        for col_name, col_type in USERS_EXPECTED_COLUMNS:
+            if col_name not in user_cols:
+                cur.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}")
+
+        # Backfill existing consultations to default doctor (Dr. Default)
+        doctor = get_user_by_email("doctor@clinic.com")
+        if doctor:
+            cur.execute(
+                """
+                UPDATE consultations
+                SET
+                    created_by_user_id = COALESCE(created_by_user_id, ?),
+                    doctor_role = COALESCE(doctor_role, ?),
+                    specialization = COALESCE(specialization, ?),
+                    updated_at = COALESCE(updated_at, consultation_date)
+                WHERE created_by_user_id IS NULL
+                """,
+                (doctor["user_id"], doctor["role"], doctor.get("specialization") or "General Physician"),
+            )
+
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def seed_default_users():
+    """Create default users only if the users table is empty."""
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) AS c FROM users")
+        count = cur.fetchone()["c"] or 0
+        if count > 0:
+            return False
+
+        now = datetime.datetime.now().isoformat()
+        defaults = [
+            {
+                "user_id": "USR-0001",
+                "full_name": "Dr. Default",
+                "email": "doctor@clinic.com",
+                "password_hash": generate_password_hash("Doctor@123"),
+                "role": "Doctor",
+                "specialization": "General Physician",
+                "phone": "",
+            },
+            {
+                "user_id": "USR-0002",
+                "full_name": "Administrator",
+                "email": "admin@clinic.com",
+                "password_hash": generate_password_hash("Admin@123"),
+                "role": "Administrator",
+                "specialization": "System Administrator",
+                "phone": "",
+            },
+            {
+                "user_id": "USR-0003",
+                "full_name": "Receptionist",
+                "email": "reception@clinic.com",
+                "password_hash": generate_password_hash("Reception@123"),
+                "role": "Receptionist",
+                "specialization": "Front Desk",
+                "phone": "",
+            },
+        ]
+
+        for u in defaults:
+            cur.execute(
+                """
+                INSERT INTO users (user_id, full_name, email, password_hash, role, specialization, phone, status, created_at, updated_at, last_login)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+                """,
+                (
+                    u["user_id"],
+                    u["full_name"],
+                    u["email"],
+                    u["password_hash"],
+                    u["role"],
+                    u["specialization"],
+                    u["phone"],
+                    "Active",
+                    now,
+                    now,
+                ),
+            )
+
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def count_users():
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) AS c FROM users")
+        return cur.fetchone()["c"] or 0
+    finally:
+        conn.close()
+
+
+def get_user_by_email(email):
+    if not email:
+        return None
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (email,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def get_user_by_id(user_id):
+    if not user_id:
+        return None
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def get_all_users():
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM users ORDER BY created_at ASC, user_id ASC")
+        return [dict(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def _next_user_seq():
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) AS c FROM users")
+        return (cur.fetchone()["c"] or 0) + 1
+    finally:
+        conn.close()
+
+
+def create_user(full_name, email, password, role, specialization, phone="", user_id=None):
+    now = datetime.datetime.now().isoformat()
+    if not user_id:
+        user_id = f"USR-{str(_next_user_seq()).zfill(4)}"
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO users (user_id, full_name, email, password_hash, role, specialization, phone, status, created_at, updated_at, last_login)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+            """,
+            (
+                user_id,
+                full_name,
+                email,
+                generate_password_hash(password),
+                role,
+                specialization,
+                phone,
+                "Active",
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+        return get_user_by_id(user_id)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def update_user(user_id, full_name=None, email=None, role=None, specialization=None, phone=None, status=None):
+    now = datetime.datetime.now().isoformat()
+    existing = get_user_by_id(user_id)
+    if not existing:
+        return None
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            UPDATE users
+            SET full_name = ?, email = ?, role = ?, specialization = ?, phone = ?, status = ?, updated_at = ?
+            WHERE user_id = ?
+            """,
+            (
+                full_name if full_name is not None else existing["full_name"],
+                email if email is not None else existing["email"],
+                role if role is not None else existing["role"],
+                specialization if specialization is not None else existing["specialization"],
+                phone if phone is not None else existing["phone"],
+                status if status is not None else existing["status"],
+                now,
+                user_id,
+            ),
+        )
+        conn.commit()
+        return get_user_by_id(user_id)
+    finally:
+        conn.close()
+
+
+def delete_user(user_id):
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
+        conn.commit()
+        return cur.rowcount or 0
+    finally:
+        conn.close()
+
+
+def set_user_status(user_id, status):
+    return update_user(user_id, status=status)
+
+
+def reset_user_password(user_id, new_password):
+    now = datetime.datetime.now().isoformat()
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE users SET password_hash = ?, updated_at = ? WHERE user_id = ?",
+            (generate_password_hash(new_password), now, user_id),
+        )
+        conn.commit()
+        return cur.rowcount or 0
+    finally:
+        conn.close()
+
+
+def update_last_login(user_id):
+    now = datetime.datetime.now().isoformat()
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("UPDATE users SET last_login = ? WHERE user_id = ?", (now, user_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def change_password(user_id, new_password):
+    return reset_user_password(user_id, new_password)
+
+
+# ─── Audit helpers ──────────────────────────────────────────────────────────
+def add_audit_log(module, action, user="", role="", details="", ip_address=""):
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO audit_log (timestamp, user, role, module, action, details, ip_address)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                datetime.datetime.now().isoformat(),
+                user,
+                role,
+                module,
+                action,
+                details,
+                ip_address,
+            ),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def get_audit_logs(limit=200):
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT * FROM audit_log
+            ORDER BY timestamp DESC, log_id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        )
+        return [dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
 
@@ -176,8 +553,14 @@ def create_consultation(
     transcript=None,
     status=None,
     consultation_date=None,
+    created_by_user_id=None,
+    doctor_role=None,
+    specialization=None,
+    updated_at=None,
 ):
     """Insert or update a single consultation record (parameterized SQL)."""
+    if updated_at is None:
+        updated_at = consultation_date or datetime.datetime.now().isoformat()
     conn = get_db_connection()
     try:
         cur = conn.cursor()
@@ -202,8 +585,12 @@ def create_consultation(
                 suggested_medicines,
                 transcript,
                 status,
-                consultation_date
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                consultation_date,
+                created_by_user_id,
+                doctor_role,
+                specialization,
+                updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 
             ON CONFLICT(consultation_id) DO UPDATE SET
                 patient_id=excluded.patient_id,
@@ -223,7 +610,11 @@ def create_consultation(
                 suggested_medicines=excluded.suggested_medicines,
                 transcript=excluded.transcript,
                 status=excluded.status,
-                consultation_date=excluded.consultation_date
+                consultation_date=excluded.consultation_date,
+                created_by_user_id=excluded.created_by_user_id,
+                doctor_role=excluded.doctor_role,
+                specialization=excluded.specialization,
+                updated_at=excluded.updated_at
             """,
             (
                 consultation_id,
@@ -245,6 +636,10 @@ def create_consultation(
                 transcript,
                 status,
                 consultation_date,
+                created_by_user_id,
+                doctor_role,
+                specialization,
+                updated_at,
             ),
         )
         conn.commit()

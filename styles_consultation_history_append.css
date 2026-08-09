@@ -645,8 +645,8 @@ NEW CONSULTATION PAGE (Patient intake step only)
 
 @media (max-width: 1000px) {
   .new-consultation-container {
-    width: 90%;
-    max-width: 900px;
+    width: 100%;
+    max-width: none;
   }
 }
 
