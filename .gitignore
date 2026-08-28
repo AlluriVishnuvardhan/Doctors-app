@@ -219,7 +219,12 @@ __marimo__/
 
 
 # Project-specific files
-clinic.db
-debug_audio/
-report_preview.html
 .env
+debug_audio/
+*.wav
+*.mp3
+*.webm
+*.db
+__pycache__/
+*.pyc
+backup/

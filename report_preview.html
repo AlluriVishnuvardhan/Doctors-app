@@ -1,0 +1,447 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clinical Report Preview</title>
+  <style>
+    /* Professional, print-focused styling (A4) */
+    :root {
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --accent: #0d9488;
+      --border: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      color: var(--text);
+      background: #ffffff;
+    }
+
+    .page-wrap {
+      padding: 20px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--primary);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .btn.close {
+      color: #0f172a;
+    }
+
+    .report-a4 {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      border: 1px solid var(--border);
+      padding: 22mm 16mm 16mm 16mm;
+      background: #fff;
+    }
+
+    .report-header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .report-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      border-bottom: 2px solid rgba(37, 99, 235, 0.25);
+      padding-bottom: 8px;
+    }
+
+    .report-meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .report-meta-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    .meta-label {
+      font-weight: 900;
+      color: #334155;
+      letter-spacing: 0.01em;
+    }
+
+    .meta-value {
+      font-weight: 800;
+      color: var(--text);
+    }
+
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1.2fr 0.7fr 0.7fr;
+      gap: 12px;
+      margin-top: 6px;
+      margin-bottom: 14px;
+    }
+
+    .kv {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #fff;
+    }
+
+    .kv .label {
+      font-size: 10px;
+      text-transform: uppercase;
+      font-weight: 800;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .kv .value {
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    h2 {
+      font-size: 12px;
+      margin: 16px 0 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(226, 232, 240, 1);
+      font-weight: 900;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .content {
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #fff;
+    }
+
+    .section {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 12px;
+      background: #fff;
+    }
+
+    .section + .section {
+      margin-top: 10px;
+    }
+
+    .medicines-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .med-item {
+      border: 1px solid rgba(226, 232, 240, 1);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: rgba(13, 148, 136, 0.03);
+    }
+
+    .med-item .name {
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    .disclaimer {
+      font-size: 11px;
+      line-height: 1.5;
+      color: #334155;
+      border-top: 1px dashed rgba(226, 232, 240, 1);
+      padding-top: 10px;
+      margin-top: 16px;
+    }
+
+    /* Print CSS */
+    @page {
+      size: A4;
+      margin: 0;
+    }
+
+    @media print {
+      body { background: #fff; }
+
+      .toolbar { display: none !important; }
+
+      .page-wrap {
+        padding: 0 !important;
+      }
+
+      .report-a4 {
+        border: none !important;
+        padding: 22mm 16mm 16mm 16mm !important;
+        width: 210mm !important;
+        min-height: 297mm !important;
+        margin: 0 auto !important;
+      }
+
+      h2 {
+        color: #2563eb !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrap">
+    <div class="toolbar">
+      <button class="btn" id="btn-print" type="button">🖨 Print Report</button>
+      <button class="btn" id="btn-download" type="button">📥 Download PDF</button>
+      <button class="btn close" id="btn-close" type="button">❌ Close</button>
+    </div>
+
+    <div class="report-a4" id="report-root">
+      <div class="report-header">
+        <div class="report-title">AI Clinical Assistant</div>
+
+        <div class="report-meta" id="report-clinical-title">Clinical Consultation Report</div>
+
+        <div class="report-meta report-meta-block">
+          <div><span class="meta-label">Hospital:</span> <span class="meta-value" id="report-hospital">—</span></div>
+          <div><span class="meta-label">Doctor:</span> <span class="meta-value" id="report-doctor">—</span></div>
+          <div><span class="meta-label">Department:</span> <span class="meta-value" id="report-department">—</span></div>
+          <div><span class="meta-label">Consultation ID:</span> <span class="meta-value" id="report-consultation-id">—</span></div>
+          <div><span class="meta-label">Generated:</span> <span class="meta-value" id="report-generated">—</span></div>
+        </div>
+      </div>
+
+
+      <div class="grid-3">
+        <div class="kv">
+          <div class="label">Patient Name</div>
+          <div class="value" id="patient-name">—</div>
+        </div>
+        <div class="kv">
+          <div class="label">Age</div>
+          <div class="value" id="patient-age">—</div>
+        </div>
+        <div class="kv">
+          <div class="label">Gender</div>
+          <div class="value" id="patient-gender">—</div>
+        </div>
+      </div>
+
+      <h2>Chief Complaint</h2>
+      <div class="section content" id="chief-complaint">—</div>
+
+      <h2>Symptoms</h2>
+      <div class="section content" id="symptoms">—</div>
+
+      <h2>Duration</h2>
+      <div class="section content" id="duration">—</div>
+
+      <h2>Medical History</h2>
+      <div class="section content" id="medical-history">—</div>
+
+      <h2>Clinical Summary</h2>
+      <div class="section content" id="clinical-summary">—</div>
+
+      <h2>Clinical Impression</h2>
+      <div class="section content" id="clinical-impression">—</div>
+
+      <h2>Suggested Medicines</h2>
+      <div class="section" id="medicines-section">
+        <div class="medicines-list" id="medicines-list"></div>
+      </div>
+
+      <div class="disclaimer" id="disclaimer">AI-generated content is for informational purposes only and is not a substitute for professional medical advice.</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const KEY = 'clinical_report_payload_v1';
+
+      function safeText(v) {
+        if (v === null || v === undefined) return '—';
+        const s = String(v).trim();
+        return s ? s : '—';
+      }
+
+      function parseMedicines(raw) {
+        // fieldMedicines can be JSON (array of {medicineName, purpose}) OR plain text.
+        if (raw === null || raw === undefined) return [];
+        const str = String(raw).trim();
+        if (!str) return [];
+
+        if (str.startsWith('[')) {
+          try {
+            const arr = JSON.parse(str);
+            if (Array.isArray(arr)) return arr;
+          } catch (e) {}
+        }
+
+        // Plain text fallback
+        return [{ medicineName: 'Medicines', purpose: str }];
+      }
+
+      const payloadRaw = sessionStorage.getItem(KEY);
+      let payload = null;
+      try {
+        payload = payloadRaw ? JSON.parse(payloadRaw) : null;
+      } catch (e) {
+        payload = null;
+      }
+
+      const root = document.getElementById('report-root');
+      const dt = document.getElementById('report-datetime');
+
+      const now = new Date();
+      const dtText = payload && payload.generatedAt ? safeText(payload.generatedAt) : now.toLocaleString();
+      // Keep existing meta element (dt) for backward compatibility
+      if (dt) dt.textContent = `Generated on: ${dtText}`;
+
+      // Feature 1/2/4: settings + consultationId header
+      const settingsRaw = localStorage.getItem('app_settings_v1');
+      let settings = {};
+      try { settings = settingsRaw ? JSON.parse(settingsRaw) : {}; } catch (e) { settings = {}; }
+
+// Doctor identity on the report comes from the AUTHENTICATED consultation
+      // (payload carries doctorName / department / specialization set at save
+      // time from the logged-in user). Settings.doctorName / department are only
+      // UI preferences and must NEVER override the authenticated consultation.
+      // Final fallback is the authenticated session user (window.__authUser),
+      // NOT Settings.doctorName.
+      const auth = window.__authUser && typeof window.__authUser === "object" ? window.__authUser : null;
+      const authName = (auth && auth.full_name) ? String(auth.full_name) : "";
+      const authSpec = (auth && auth.specialization) ? String(auth.specialization) : "";
+
+      const payloadDoctor = (payload && (payload.doctorName || payload.doctor_name)) || "";
+      const reportDoctor = payloadDoctor || authName || '';
+      const reportDept = (payload && (payload.department || payload.specialization))
+        ? (payload.department || payload.specialization)
+        : (authSpec || '');
+      const reportHospital = (payload && (payload.hospitalName || payload.hospital_name))
+        ? (payload.hospitalName || payload.hospital_name)
+        : (settings.hospitalName || '');
+
+      document.getElementById('report-hospital').textContent = safeText(reportHospital);
+      document.getElementById('report-doctor').textContent = safeText(reportDoctor);
+      document.getElementById('report-department').textContent = safeText(reportDept);
+      document.getElementById('report-consultation-id').textContent = safeText(payload && payload.consultationId);
+
+      const generatedStr = payload && payload.generatedAt ? new Date(payload.generatedAt).toLocaleString() : now.toLocaleString();
+      document.getElementById('report-generated').textContent = safeText(generatedStr);
+
+
+      document.getElementById('patient-name').textContent = safeText(payload && payload.patientName);
+      document.getElementById('patient-age').textContent = safeText(payload && payload.patientAge);
+      document.getElementById('patient-gender').textContent = safeText(payload && payload.patientGender);
+
+      document.getElementById('chief-complaint').textContent = safeText(payload && payload.chiefComplaint);
+      document.getElementById('symptoms').textContent = safeText(payload && payload.symptoms);
+      document.getElementById('duration').textContent = safeText(payload && payload.duration);
+      document.getElementById('medical-history').textContent = safeText(payload && payload.medicalHistory);
+      document.getElementById('clinical-summary').textContent = safeText(payload && payload.clinicalSummary);
+      document.getElementById('clinical-impression').textContent = safeText(payload && payload.clinicalImpression);
+
+      const medicinesListEl = document.getElementById('medicines-list');
+      medicinesListEl.innerHTML = '';
+
+      const medicines = parseMedicines(payload && payload.suggestedMedicinesRaw);
+      if (!medicines.length) {
+        medicinesListEl.innerHTML = '<div style="color:#64748b;font-weight:800;">—</div>';
+      } else {
+        medicines.slice(0, 10).forEach((m) => {
+          const name = (m && m.medicineName) ? String(m.medicineName) : '(Not specified)';
+          const purpose = (m && m.purpose) ? String(m.purpose) : '';
+
+          const item = document.createElement('div');
+          item.className = 'med-item';
+
+          const nameDiv = document.createElement('div');
+          nameDiv.className = 'name';
+          nameDiv.textContent = name;
+
+          const purposeDiv = document.createElement('div');
+          purposeDiv.className = 'purpose content';
+          purposeDiv.textContent = purpose ? purpose : '—';
+
+          item.appendChild(nameDiv);
+          item.appendChild(purposeDiv);
+          medicinesListEl.appendChild(item);
+        });
+      }
+
+      const settingsRaw2 = localStorage.getItem('app_settings_v1');
+      let settings2 = {};
+      try { settings2 = settingsRaw2 ? JSON.parse(settingsRaw2) : {}; } catch (e) { settings2 = {}; }
+
+      const report2 = settings2 && settings2.report ? settings2.report : {};
+      const includeHospitalName = report2.showHospitalName !== undefined ? !!report2.showHospitalName : true;
+      const includeDoctorName = report2.showDoctorName !== undefined ? !!report2.showDoctorName : true;
+      const includeDepartment = report2.showDepartment !== undefined ? !!report2.showDepartment : true;
+      const includeConsultationId = report2.showConsultationId !== undefined ? !!report2.showConsultationId : true;
+      const includeDateTimeOnReport = report2.includeDateTimeOnReport !== undefined ? !!report2.includeDateTimeOnReport : true;
+
+      // Toggle visibility for report fields (hide disabled fields)
+      // labels/values are arranged in order within report-meta-block:
+      const metaBlock = document.querySelector('.report-meta-block');
+      if (metaBlock) {
+        // children: Hospital, Doctor, Department, Consultation ID, Generated
+        const children = Array.from(metaBlock.children);
+        if (children[0]) children[0].style.display = includeHospitalName ? '' : 'none';
+        if (children[1]) children[1].style.display = includeDoctorName ? '' : 'none';
+        if (children[2]) children[2].style.display = includeDepartment ? '' : 'none';
+        if (children[3]) children[3].style.display = includeConsultationId ? '' : 'none';
+        if (children[4]) children[4].style.display = includeDateTimeOnReport ? '' : 'none';
+      }
+
+      // Disclaimer display is controlled by settings.showMedicalDisclaimer
+      const disclaimerEl = document.getElementById('disclaimer');
+      const showMedicalDisclaimer = !!settings2.showMedicalDisclaimer;
+      if (disclaimerEl) {
+        disclaimerEl.style.display = showMedicalDisclaimer ? '' : 'none';
+        disclaimerEl.textContent = safeText(payload && payload.disclaimer);
+      }
+
+
+      document.getElementById('btn-print').addEventListener('click', function () {
+        window.print();
+      });
+
+      document.getElementById('btn-close').addEventListener('click', function () {
+        window.close();
+      });
+
+      document.getElementById('btn-download').addEventListener('click', function () {
+        window.print();
+      });
+    })();
+  </script>
+</body>
+</html>
+

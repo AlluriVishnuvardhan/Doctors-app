@@ -161,6 +161,8 @@ def role_required(*roles):
             user = get_user_by_id(user_id) if user_id else None
             if not user:
                 return jsonify({"error": "unauthorized", "message": "Please log in."}), 401
+            if str(user.get("status", "Active")).lower() not in ("active", "enabled", "1"):
+                return jsonify({"error": "disabled", "message": "This account has been disabled."}), 403
             role = str(user.get("role", "")).lower()
             if not any(r.lower() == role for r in roles):
                 return jsonify({"error": "forbidden", "message": "You do not have permission to access this resource."}), 403
@@ -239,6 +241,7 @@ def detect_audio_extension_and_validate(
 # ─── /api/transcribe (UNCHANGED Whisper pipeline) ─────────────────────────────
 @app.route("/api/transcribe", methods=["POST"])
 @login_required
+@role_required("Administrator", "Doctor")
 def transcribe():
     """Receives audio blob, saves for debugging, converts to WAV using FFmpeg, transcribes with local Whisper."""
     # SAFE debug: only confirms the authenticicated transcribe request reached
@@ -600,6 +603,7 @@ def transcribe():
 # ─── /api/analyze ─────────────────────────────────────────────────────────────
 @app.route("/api/analyze", methods=["POST"])
 @login_required
+@role_required("Administrator", "Doctor")
 def analyze():
     body = request.get_json()
 
@@ -628,6 +632,7 @@ def analyze():
 # ─── /api/analyze_conversation ─────────────────────────────────────────────
 @app.route("/api/analyze_conversation", methods=["POST"])
 @login_required
+@role_required("Administrator", "Doctor")
 def analyze_conversation():
     body = request.get_json()
     if not body:
@@ -994,6 +999,7 @@ def status():
 # ─── /api/medication_recommendations (unchanged) ────────────────────────────
 @app.route("/api/medication_recommendations", methods=["POST"])
 @login_required
+@role_required("Administrator", "Doctor")
 def medication_recommendations():
     body = request.get_json() or {}
     symptoms = (body.get("symptoms") or "").strip()
@@ -1083,11 +1089,20 @@ def get_settings_api():
 
 
 @app.route("/api/consultations", methods=["GET"])
+@login_required
 def get_consultations_api():
     """Return all consultations from SQLite as a JSON array (Task 8)."""
     try:
         initialize_database()
         rows = get_all_consultations()
+
+        # Role-based access: a Doctor may only read consultations they authored.
+        # Administrators and Receptionists retain full read access (the
+        # Receptionist sees the history required by the booking workflow).
+        auth_user = get_user_by_id(session.get("user_id"))
+        if auth_user and str(auth_user.get("role", "")).lower() == "doctor":
+            uid = str(auth_user.get("user_id") or "").strip()
+            rows = [r for r in (rows or []) if str(r.get("created_by_user_id") or "").strip() == uid]
 
 # Return ONLY the required fields and exact key names.
         payload = []
@@ -1099,7 +1114,10 @@ def get_consultations_api():
                 "age": r.get("age"),
                 "gender": r.get("gender"),
                 "phone": r.get("phone"),
-                "doctor_name": r.get("doctor_name"),
+"doctor_name": r.get("doctor_name"),
+                "doctor_role": r.get("doctor_role"),
+                "specialization": r.get("specialization"),
+                "created_by_user_id": r.get("created_by_user_id"),
                 "hospital_name": r.get("hospital_name"),
                 "department": r.get("department"),
                 "chief_complaint": r.get("chief_complaint"),
@@ -1116,6 +1134,7 @@ def get_consultations_api():
 
 
 @app.route("/api/consultations/<consultation_id>", methods=["GET"])
+@login_required
 def get_consultation_by_id_api(consultation_id: str):
     """Return COMPLETE consultation record from SQLite for a given consultation_id."""
     try:
@@ -1136,6 +1155,15 @@ def get_consultation_by_id_api(consultation_id: str):
             # sqlite3.Row does not support row.get(...). Convert immediately to dict.
             consultation = dict(row)
 
+            # Role-based access: a Doctor may only read consultations they authored.
+            auth_user = get_user_by_id(session.get("user_id"))
+            if auth_user and str(auth_user.get("role", "")).lower() == "doctor":
+                uid = str(auth_user.get("user_id") or "").strip()
+                owner = str(consultation.get("created_by_user_id") or "").strip()
+                if owner != uid:
+                    return jsonify({"error": "forbidden",
+                                    "message": "You do not have permission to access this consultation."}), 403
+
 # Return complete record using exact DB column names (snake_case)
             return jsonify({
                 "consultation_id": consultation.get("consultation_id"),
@@ -1143,8 +1171,11 @@ def get_consultation_by_id_api(consultation_id: str):
                 "patient_name": consultation.get("patient_name"),
                 "age": consultation.get("age"),
                 "gender": consultation.get("gender"),
-                "phone": consultation.get("phone"),
+"phone": consultation.get("phone"),
                 "doctor_name": consultation.get("doctor_name"),
+                "doctor_role": consultation.get("doctor_role"),
+                "specialization": consultation.get("specialization"),
+                "created_by_user_id": consultation.get("created_by_user_id"),
                 "hospital_name": consultation.get("hospital_name"),
                 "department": consultation.get("department"),
                 "chief_complaint": consultation.get("chief_complaint"),
@@ -1166,6 +1197,7 @@ def get_consultation_by_id_api(consultation_id: str):
 
 
 @app.route("/api/consultations/<consultation_id>", methods=["DELETE"])
+@login_required
 def delete_consultation_by_id_api(consultation_id: str):
     """Delete a consultation by consultation_id."""
     try:
@@ -1176,7 +1208,9 @@ def delete_consultation_by_id_api(consultation_id: str):
         try:
             cur = conn.cursor()
             cur.execute(
-                "SELECT 1 FROM consultations WHERE consultation_id = ?",
+                """
+                SELECT created_by_user_id FROM consultations WHERE consultation_id = ?
+                """,
                 (consultation_id,),
             )
             row = cur.fetchone()
@@ -1186,6 +1220,15 @@ def delete_consultation_by_id_api(consultation_id: str):
         log.info(f"[Delete] Request for consultation_id={consultation_id}")
         if not row:
             return jsonify({"success": False, "error": "not_found"}), 404
+
+        # Role-based access: a Doctor may only delete consultations they authored.
+        auth_user = get_user_by_id(session.get("user_id"))
+        if auth_user and str(auth_user.get("role", "")).lower() == "doctor":
+            uid = str(auth_user.get("user_id") or "").strip()
+            owner = str(dict(row).get("created_by_user_id") or "").strip()
+            if owner != uid:
+                return jsonify({"success": False, "error": "forbidden",
+                                "message": "You do not have permission to delete this consultation."}), 403
 
         # Required by task: use existing delete_consultation() from database.py
         delete_consultation(consultation_id)
@@ -1197,6 +1240,7 @@ def delete_consultation_by_id_api(consultation_id: str):
 
 
 @app.route("/api/patients", methods=["GET"])
+@login_required
 def get_patients_api():
     """Return ALL patients when no query is given, else search by name/id/phone (query param `q`)."""
     try:
@@ -1243,6 +1287,7 @@ def get_patients_api():
         return jsonify({"error": str(e)}), 500
 
 @app.route("/api/patients/<patient_id>", methods=["PUT"])
+@login_required
 def put_patient_api(patient_id):
     """Update a patient's mutable fields (name/age/gender/phone). Patient ID never changes."""
     try:
@@ -1283,6 +1328,7 @@ def put_patient_api(patient_id):
 
 
 @app.route("/api/patients/<patient_id>", methods=["DELETE"])
+@login_required
 def delete_patient_api(patient_id):
     """Delete a patient ONLY if they have no consultation history."""
     try:
@@ -1305,6 +1351,7 @@ def delete_patient_api(patient_id):
 
 
 @app.route("/api/patients", methods=["POST"])
+@login_required
 def post_patients_api():
     """Create a new patient. Dedupe by phone number or patient_id."""
     body = request.get_json(silent=True) or {}
@@ -1365,7 +1412,8 @@ def post_patients_api():
 
 
 @app.route("/api/consultations", methods=["POST"])
-
+@login_required
+@role_required("Administrator", "Doctor")
 def post_consultations_api():
     body = request.get_json(silent=True) or {}
 
@@ -1374,9 +1422,6 @@ def post_consultations_api():
         "patient_name",
         "age",
         "gender",
-        "doctor_name",
-        "hospital_name",
-        "department",
         "chief_complaint",
         "symptoms",
         "duration",
@@ -1386,7 +1431,7 @@ def post_consultations_api():
         "suggested_medicines",
         "transcript",
         "status",
-"consultation_date",
+        "consultation_date",
     ]
 
     missing = [k for k in required_fields if k not in body]
@@ -1396,6 +1441,32 @@ def post_consultations_api():
     try:
         initialize_database()
 
+        # ── Authenticated user is the SINGLE SOURCE OF TRUTH for doctor
+        # identity (name / role / specialization / user id) on the medical
+        # record. Settings.doctorName / department are only UI preferences and
+        # must NEVER override the logged-in doctor. The server derives the
+        # doctor identity from the session user, so a client cannot forge it.
+        auth_user = get_user_by_id(session.get("user_id"))
+        if not auth_user:
+            return jsonify({"success": False, "error": "unauthorized"}), 401
+
+        auth_doctor_name = (auth_user.get("full_name") or "").strip()
+        auth_doctor_role = (auth_user.get("role") or "").strip()
+        auth_specialization = (auth_user.get("specialization") or "").strip()
+        auth_user_id = auth_user.get("user_id") or ""
+
+        # Safe fallback: never fabricate a doctor identity from Settings. If the
+        # authenticated user is missing required identity fields, use an explicit
+        # marker + log a diagnostic rather than silently substituting Settings.
+        if not auth_doctor_name:
+            log.warning("[Doctor Identity] Authenticated user %s has no full_name; "
+                        "using explicit 'Authenticated doctor unavailable'.", auth_user_id)
+            auth_doctor_name = "Authenticated doctor unavailable"
+
+        # Department on the medical record maps to the authenticated doctor's
+        # specialization, not the Settings department field.
+        department = auth_specialization
+
         create_consultation(
             consultation_id=body.get("consultation_id"),
             patient_id=body.get("patient_id") or None,
@@ -1403,9 +1474,9 @@ def post_consultations_api():
             age=body.get("age"),
             gender=body.get("gender"),
             phone=body.get("phone") or None,
-            doctor_name=body.get("doctor_name"),
+            doctor_name=auth_doctor_name,
             hospital_name=body.get("hospital_name"),
-            department=body.get("department"),
+            department=department,
             chief_complaint=body.get("chief_complaint"),
             symptoms=body.get("symptoms"),
             duration=body.get("duration"),
@@ -1416,6 +1487,9 @@ def post_consultations_api():
             transcript=body.get("transcript"),
             status=body.get("status"),
             consultation_date=body.get("consultation_date"),
+            created_by_user_id=auth_user_id,
+            doctor_role=auth_doctor_role,
+            specialization=auth_specialization,
         )
 
         # Integration: update patient's updated_at (Last Visit) when a consultation
@@ -1438,6 +1512,7 @@ def post_consultations_api():
 
 
 @app.route("/api/settings", methods=["POST"])
+@login_required
 def post_settings_api():
 
 

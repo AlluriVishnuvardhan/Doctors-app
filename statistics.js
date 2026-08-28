@@ -10,7 +10,13 @@
 (function () {
   "use strict";
 
-  const API_BASE = "http://localhost:5000";
+// Use the page's own origin so API calls are always same-origin over both
+  // localhost and LAN access (http://192.168.x.x:5000). Hardcoding localhost
+  // made the Flask session cookie belong to localhost, so /api/consultations
+  // and /api/patients (sent to the LAN IP) never received it and returned 401.
+  // This is REQUIRED so the backend's @login_required guard passes and real
+  // patient/consultation analytics can be loaded (matching auth.js / app.js).
+  const API_BASE = window.location.origin;
 
   // UI element references
   const viewEl = document.getElementById("statistics-view");
@@ -668,10 +674,13 @@ function escapeHtml(str) {
     contentEl.classList.add("hidden");
     emptyEl.classList.add("hidden");
 
-    try {
+try {
       const [consRes, patRes] = await Promise.all([
-        fetch(`${API_BASE}/api/consultations`, { method: "GET" }),
-        fetch(`${API_BASE}/api/patients`, { method: "GET" }),
+        // credentials: "include" ensures the authenticated Flask session cookie
+        // is sent, so the backend @login_required guard passes. Without it the
+        // API returns 401 and analytics appear empty (matches auth.js / app.js).
+        fetch(`${API_BASE}/api/consultations`, { method: "GET", credentials: "include" }),
+        fetch(`${API_BASE}/api/patients`, { method: "GET", credentials: "include" }),
       ]);
 
       const consData = await consRes.json().catch(() => []);

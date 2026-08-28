@@ -17,7 +17,8 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  max-width: 1400px;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
 }
 
@@ -154,7 +155,7 @@
 /* KPI Cards */
 .statistics-kpis {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 16px;
 }
 

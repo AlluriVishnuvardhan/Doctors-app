@@ -633,7 +633,7 @@
           <span class="sidebar-toggle-label">Collapse</span>
         </button>
         <div class="nav-menu" role="tablist" aria-label="Navigation">
-          <button type="button" class="nav-item active" data-view="dashboard-view" role="tab" aria-selected="true">
+<button type="button" class="nav-item active" data-view="dashboard-view" data-role="Administrator,Doctor,Receptionist" role="tab" aria-selected="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
               <line x1="3" y1="9" x2="21" y2="9" />
@@ -642,7 +642,7 @@
             Dashboard
           </button>
 
-          <button type="button" class="nav-item" data-view="new-consultation-view" role="tab" aria-selected="false">
+<button type="button" class="nav-item" data-view="new-consultation-view" data-role="Administrator,Doctor" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 5v14" />
               <path d="M5 12h14" />
@@ -651,7 +651,7 @@
             New Consultation
           </button>
 
-          <button type="button" class="nav-item" data-view="consultation-history-view" role="tab" aria-selected="false">
+<button type="button" class="nav-item" data-view="consultation-history-view" data-role="Administrator,Doctor,Receptionist" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 7h18" />
               <path d="M6 12h12" />
@@ -661,7 +661,7 @@
             Consultation History
           </button>
 
-          <button type="button" class="nav-item" data-view="patients-view" role="tab" aria-selected="false">
+<button type="button" class="nav-item" data-view="patients-view" data-role="Administrator,Doctor,Receptionist" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
               <circle cx="8.5" cy="7" r="4" />
@@ -671,19 +671,29 @@
 Patients
           </button>
 
-          <button type="button" class="nav-item" data-view="statistics-view" role="tab" aria-selected="false">
+<button type="button" class="nav-item" data-view="statistics-view" data-role="Administrator,Doctor" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 3v18h18" />
               <path d="M18 17V9" />
               <path d="M13 17V5" />
               <path d="M8 17v-3" />
             </svg>
-            📊 Statistics
+📊 Statistics
           </button>
-</div>
+
+          <button type="button" class="nav-item" data-view="user-management-view" data-role="Administrator" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="8.5" cy="7" r="4" />
+              <path d="M20 8v6" />
+              <path d="M23 11h-6" />
+            </svg>
+            User Management
+          </button>
+        </div>
         <div class="nav-spacer" aria-hidden="true"></div>
         <div class="nav-menu nav-menu-bottom" role="tablist" aria-label="Bottom navigation">
-          <button type="button" class="nav-item" data-view="settings-view" role="tab" aria-selected="false">
+          <button type="button" class="nav-item" data-view="settings-view" data-role="Administrator,Doctor,Receptionist" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" />
               <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 0 1-1.4 3.4 2 2 0 0 1-1.4-.6l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V22a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H2a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1A2 2 0 0 1 6 2.2l.1.1a1.7 1.7 0 0 0 1.8.3 1.7 1.7 0 0 0 1-1.5V2a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8 1.7 1.7 0 0 0 1.5 1H22a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
@@ -1617,6 +1627,115 @@ Patients
       </div>
     </div>
 
+<!-- USER MANAGEMENT VIEW (Administrator only) -->
+    <div id="user-management-view" class="views-container view hidden">
+      <div class="patients-container">
+        <div class="patients-header">
+          <div class="patients-title-group">
+            <div class="history-badge">👥 User Management</div>
+            <h2>Manage system users, roles, and access.</h2>
+          </div>
+          <div class="patients-header-actions">
+            <button type="button" class="btn btn-primary" id="users-add-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              Add User
+            </button>
+          </div>
+        </div>
+
+        <div class="patients-toolbar">
+          <div class="patients-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input type="text" id="users-search" placeholder="Search by name, email, or role..." autocomplete="off" />
+          </div>
+          <div class="patients-count" id="users-count">0 users</div>
+        </div>
+
+        <div class="patients-loading hidden" id="users-loading">
+          <div class="spinner"></div>
+          <span>Loading users...</span>
+        </div>
+
+        <div class="patients-table-wrap">
+          <table class="patients-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Specialization</th>
+                <th>Status</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody">
+              <!-- Rendered by JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="patients-empty hidden" id="users-empty">
+          <div class="patients-empty-icon">👥</div>
+          <div class="patients-empty-title">No users found.</div>
+          <div class="patients-empty-sub">Add a user to get started.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add/Edit User Modal (Administrator only) -->
+    <div id="user-form-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-overlay" data-action="close-user-modal"></div>
+      <div class="modal-panel patient-form-panel" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
+        <div class="modal-header">
+          <h3 id="user-form-title">Add User</h3>
+          <button type="button" class="btn btn-outline-small" data-action="close-user-modal">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="patient-form-error hidden" id="user-form-error"></div>
+          <div class="patient-form-body">
+            <input type="hidden" id="uf-user-id" value="" />
+            <div class="field-item full-width">
+              <label for="uf-full-name">Full Name</label>
+              <input type="text" id="uf-full-name" class="editable-field" placeholder="Full name" autocomplete="off" />
+            </div>
+            <div class="field-item full-width">
+              <label for="uf-email">Email</label>
+              <input type="email" id="uf-email" class="editable-field" placeholder="user@clinic.com" autocomplete="off" />
+            </div>
+            <div class="field-item full-width" id="uf-password-field">
+              <label for="uf-password">Password</label>
+              <input type="password" id="uf-password" class="editable-field" placeholder="At least 6 characters" autocomplete="new-password" />
+            </div>
+            <div class="patient-form-grid">
+              <div class="field-item">
+                <label for="uf-role">Role</label>
+                <select id="uf-role" class="editable-field">
+                  <option value="Doctor">Doctor</option>
+                  <option value="Receptionist">Receptionist</option>
+                  <option value="Administrator">Administrator</option>
+                </select>
+              </div>
+              <div class="field-item">
+                <label for="uf-specialization">Specialization</label>
+                <input type="text" id="uf-specialization" class="editable-field" placeholder="e.g., Cardiology" autocomplete="off" />
+              </div>
+            </div>
+            <div class="field-item full-width">
+              <label for="uf-phone">Phone</label>
+              <input type="tel" id="uf-phone" class="editable-field" placeholder="Optional" autocomplete="off" />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-primary" id="uf-save">💾 Save</button>
+            <button type="button" class="btn btn-outline-small" data-action="close-user-modal">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="settings-view" class="views-container view hidden">
       <div class="settings-container">
         <div class="settings-scroll" id="settings-scroll">
@@ -1859,10 +1978,80 @@ const views = {
         'consultation-history-view': document.getElementById('consultation-history-view'),
         'patients-view': document.getElementById('patients-view'),
         'statistics-view': document.getElementById('statistics-view'),
+        'user-management-view': document.getElementById('user-management-view'),
         'settings-view': document.getElementById('settings-view')
       };
 
+// Role-based view access. Each view maps to the exact roles allowed.
+      // Administrator: everything.
+      // Doctor: clinical + patients + history + statistics + dashboard + settings.
+      // Receptionist: dashboard + history + patients + settings only.
+      const ROLE_VIEWS = {
+        'dashboard-view': ['Administrator', 'Doctor', 'Receptionist'],
+        'new-consultation-view': ['Administrator', 'Doctor'],
+        'consultation-history-view': ['Administrator', 'Doctor', 'Receptionist'],
+        'patients-view': ['Administrator', 'Doctor', 'Receptionist'],
+        'statistics-view': ['Administrator', 'Doctor'],
+        'user-management-view': ['Administrator'],
+        'settings-view': ['Administrator', 'Doctor', 'Receptionist']
+      };
+
+      // Fallback view when a user tries to open a view they are not allowed to.
+      const DEFAULT_FALLBACK_VIEW = 'dashboard-view';
+
+      // Determine the current user's role from the authenticated session.
+      function getCurrentRole() {
+        const auth = window.__authUser && typeof window.__authUser === 'object' ? window.__authUser : null;
+        return auth && auth.role ? String(auth.role) : '';
+      }
+
+      // True if the given role is allowed to open the given view.
+      function canAccessView(viewKey) {
+        const allowed = ROLE_VIEWS[viewKey];
+        if (!allowed) return true; // unknown view -> allow (dashboard handling)
+        const role = getCurrentRole();
+        return allowed.indexOf(role) !== -1;
+      }
+
+      // ── Sidebar filtering (role-based) ────────────────────────────────
+      // Hides any nav item whose data-role does not include the current role.
+      // Run after login AND session restore so restricted items are never shown.
+function applyRoleAccess(user) {
+        const role = (user && user.role) ? String(user.role) : getCurrentRole();
+        navItems.forEach(btn => {
+          const allowedRoles = btn.getAttribute('data-role');
+          let visible = true;
+          if (allowedRoles) {
+            const roles = allowedRoles.split(',').map(s => s.trim()).filter(Boolean);
+            visible = roles.indexOf(role) !== -1;
+          }
+          btn.classList.toggle('role-hidden', !visible);
+          btn.style.display = visible ? '' : 'none';
+        });
+
+        // If the currently shown view is no longer allowed, fall back.
+        const activeBtn = document.querySelector('.nav-item[data-view].active');
+        let currentKey = activeBtn ? activeBtn.getAttribute('data-view') : null;
+        if (currentKey && !canAccessView(currentKey)) {
+          showView(DEFAULT_FALLBACK_VIEW);
+        }
+      }
+
+// Expose for auth.js to call after login / session restore.
+      window.__applyRoleAccess = applyRoleAccess;
+
+      // Register as the auth-ready hook so it runs automatically on login.
+      // auth.js showApp() invokes window.__onAuthReady(user) only when it is a
+      // function, so we set it directly (not an array).
+      window.__onAuthReady = applyRoleAccess;
+
 function showView(viewKey) {
+        // Guard: if this view requires specific roles and the current user
+        // does not have access, fall back to the Dashboard.
+        if (!canAccessView(viewKey)) {
+          viewKey = DEFAULT_FALLBACK_VIEW;
+        }
+
         Object.keys(views).forEach(k => {
           if (!views[k]) return;
           views[k].classList.toggle('hidden', k !== viewKey);
@@ -1971,8 +2160,236 @@ window.__openDrawer = openDrawer;
   <script src="landing.js"></script>
   <script src="auth.js"></script>
 
-  <!-- Statistics Dashboard (additive module — does not modify existing functionality) -->
+<!-- Statistics Dashboard (additive module — does not modify existing functionality) -->
   <script src="statistics.js"></script>
+
+  <!-- User Management (Administrator only) — wired to existing /api/users* endpoints -->
+  <script>
+    (function () {
+      "use strict";
+      const API_BASE = window.location.origin;
+
+      const viewEl = document.getElementById("user-management-view");
+      const tbody = document.getElementById("users-tbody");
+      const loadingEl = document.getElementById("users-loading");
+      const emptyEl = document.getElementById("users-empty");
+      const countEl = document.getElementById("users-count");
+      const searchEl = document.getElementById("users-search");
+      const addBtn = document.getElementById("users-add-btn");
+      const modal = document.getElementById("user-form-modal");
+      const formTitle = document.getElementById("user-form-title");
+      const formError = document.getElementById("user-form-error");
+      const ufUserId = document.getElementById("uf-user-id");
+      const ufFullName = document.getElementById("uf-full-name");
+      const ufEmail = document.getElementById("uf-email");
+      const ufPassword = document.getElementById("uf-password");
+      const ufPasswordField = document.getElementById("uf-password-field");
+      const ufRole = document.getElementById("uf-role");
+      const ufSpecialization = document.getElementById("uf-specialization");
+      const ufPhone = document.getElementById("uf-phone");
+      const saveBtn = document.getElementById("uf-save");
+
+      let allUsers = [];
+
+function esc(v) {
+        return String(v == null ? "" : v)
+          .replace(/&/g, "&" + "amp;")
+          .replace(/</g, "&" + "lt;")
+          .replace(/>/g, "&" + "gt;")
+          .replace(/"/g, "&" + "quot;")
+          .replace(/'/g, "&#" + "39;");
+      }
+
+      function showToast(msg) {
+        const t = document.getElementById("toast-message");
+        if (t) { t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3000); }
+      }
+
+      function render(list) {
+        if (!tbody) return;
+        const rows = list || allUsers;
+        tbody.innerHTML = "";
+        if (countEl) countEl.textContent = rows.length + " user" + (rows.length === 1 ? "" : "s");
+        if (emptyEl) emptyEl.classList.toggle("hidden", rows.length > 0);
+
+        rows.forEach(u => {
+          const tr = document.createElement("tr");
+          const status = String(u.status || "Active");
+          const statusBadge = status === "Disabled"
+            ? '<span class="patient-status-badge disabled">Disabled</span>'
+            : '<span class="patient-status-badge active">Active</span>';
+          tr.innerHTML = `
+            <td>${esc(u.full_name)}</td>
+            <td>${esc(u.email)}</td>
+            <td>${esc(u.role)}</td>
+            <td>${esc(u.specialization)}</td>
+            <td>${statusBadge}</td>
+            <td class="patients-actions">
+              <button class="btn btn-outline-small" data-act="edit" data-id="${esc(u.user_id)}">Edit</button>
+              <button class="btn btn-outline-small" data-act="reset" data-id="${esc(u.user_id)}">Reset Password</button>
+              <button class="btn btn-outline-small" data-act="status" data-id="${esc(u.user_id)}">${status === "Disabled" ? "Enable" : "Disable"}</button>
+              <button class="btn btn-danger btn-sm" data-act="delete" data-id="${esc(u.user_id)}">Delete</button>
+            </td>`;
+          tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll("button[data-act]").forEach(btn => {
+          btn.addEventListener("click", () => handleAction(btn.dataset.act, btn.dataset.id));
+        });
+      }
+
+      async function loadUsers() {
+        if (loadingEl) loadingEl.classList.remove("hidden");
+        try {
+          const res = await fetch(`${API_BASE}/api/users`, { method: "GET", credentials: "include" });
+          if (res.status === 403) { showToast("Forbidden: Administrator access required."); return; }
+          if (!res.ok) { showToast("Failed to load users."); return; }
+          const data = await res.json();
+          allUsers = Array.isArray(data) ? data : [];
+          render();
+        } catch (e) {
+          console.error("[UserMgmt] load failed:", e);
+          showToast("Could not reach the server.");
+        } finally {
+          if (loadingEl) loadingEl.classList.add("hidden");
+        }
+      }
+
+      function openForm(user) {
+        if (!modal) return;
+        formError.classList.add("hidden");
+        if (user) {
+          formTitle.textContent = "Edit User";
+          ufUserId.value = user.user_id || "";
+          ufFullName.value = user.full_name || "";
+          ufEmail.value = user.email || "";
+          ufRole.value = user.role || "Doctor";
+          ufSpecialization.value = user.specialization || "";
+          ufPhone.value = user.phone || "";
+          ufPassword.value = "";
+          if (ufPasswordField) ufPasswordField.style.display = "none";
+        } else {
+          formTitle.textContent = "Add User";
+          ufUserId.value = "";
+          ufFullName.value = "";
+          ufEmail.value = "";
+          ufRole.value = "Doctor";
+          ufSpecialization.value = "";
+          ufPhone.value = "";
+          ufPassword.value = "";
+          if (ufPasswordField) ufPasswordField.style.display = "";
+        }
+        modal.classList.remove("hidden");
+      }
+
+      function closeForm() { if (modal) modal.classList.add("hidden"); }
+
+      async function saveForm() {
+        const id = ufUserId.value;
+        const full_name = ufFullName.value.trim();
+        const email = ufEmail.value.trim();
+        const role = ufRole.value;
+        const specialization = ufSpecialization.value.trim();
+        const phone = ufPhone.value.trim();
+        const password = ufPassword.value;
+
+        if (!full_name || !email || !role) { formError.textContent = "Name, email and role are required."; formError.classList.remove("hidden"); return; }
+
+        try {
+          let res;
+          if (id) {
+            res = await fetch(`${API_BASE}/api/users/${encodeURIComponent(id)}`, {
+              method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ full_name, email, role, specialization, phone }),
+            });
+          } else {
+            if (!password) { formError.textContent = "Password is required for new users."; formError.classList.remove("hidden"); return; }
+            res = await fetch(`${API_BASE}/api/users`, {
+              method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ full_name, email, password, role, specialization, phone }),
+            });
+          }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { formError.textContent = (data && data.error) || "Save failed."; formError.classList.remove("hidden"); return; }
+          closeForm();
+          showToast("User saved successfully.");
+          loadUsers();
+        } catch (e) {
+          formError.textContent = "Could not reach the server.";
+          formError.classList.remove("hidden");
+        }
+      }
+
+      async function handleAction(act, id) {
+        if (act === "edit") {
+          const u = allUsers.find(x => String(x.user_id) === String(id));
+          if (u) openForm(u);
+          return;
+        }
+        if (act === "reset") {
+          const pw = prompt("Enter new password (min 6 characters):");
+          if (!pw) return;
+          try {
+            const res = await fetch(`${API_BASE}/api/users/${encodeURIComponent(id)}/reset-password`, {
+              method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ new_password: pw }),
+            });
+            const data = await res.json().catch(() => ({}));
+            showToast(res.ok ? (data.message || "Password reset.") : (data.error || "Failed."));
+          } catch (e) { showToast("Could not reach the server."); }
+          return;
+        }
+        if (act === "status") {
+          const u = allUsers.find(x => String(x.user_id) === String(id));
+          const newStatus = String(u.status || "Active") === "Disabled" ? "Active" : "Disabled";
+          try {
+            const res = await fetch(`${API_BASE}/api/users/${encodeURIComponent(id)}/status`, {
+              method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ status: newStatus }),
+            });
+            const data = await res.json().catch(() => ({}));
+            showToast(res.ok ? (data.message || "Updated.") : (data.error || "Failed."));
+            loadUsers();
+          } catch (e) { showToast("Could not reach the server."); }
+          return;
+        }
+        if (act === "delete") {
+          if (!confirm("Delete this user? This cannot be undone.")) return;
+          try {
+            const res = await fetch(`${API_BASE}/api/users/${encodeURIComponent(id)}`, {
+              method: "DELETE", credentials: "include",
+            });
+            const data = await res.json().catch(() => ({}));
+            showToast(res.ok ? (data.message || "User deleted.") : (data.error || "Failed."));
+            loadUsers();
+          } catch (e) { showToast("Could not reach the server."); }
+        }
+      }
+
+      // Wire up
+      if (addBtn) addBtn.addEventListener("click", () => openForm(null));
+      if (saveBtn) saveBtn.addEventListener("click", saveForm);
+      if (searchEl) {
+        searchEl.addEventListener("input", () => {
+          const q = searchEl.value.trim().toLowerCase();
+          const filtered = allUsers.filter(u =>
+            String(u.full_name || "").toLowerCase().includes(q) ||
+            String(u.email || "").toLowerCase().includes(q) ||
+            String(u.role || "").toLowerCase().includes(q)
+          );
+          render(filtered);
+        });
+      }
+      document.querySelectorAll('[data-action="close-user-modal"]').forEach(el => el.addEventListener("click", closeForm));
+
+      // Load when the view is opened (Admin only).
+      const navBtn = document.querySelector('.nav-item[data-view="user-management-view"]');
+      if (navBtn) {
+        navBtn.addEventListener("click", () => loadUsers());
+      }
+      if (viewEl && !viewEl.classList.contains("hidden")) loadUsers();
+    })();
+  </script>
 </body>
 </html>
 

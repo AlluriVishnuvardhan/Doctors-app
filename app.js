@@ -973,8 +973,14 @@ function getCurrentDashboardConsultationDraft() {
       duration: safeString(payload.duration),
       clinicalSummary: safeString(payload.clinicalSummary),
       clinicalImpression: safeString(payload.clinicalImpression),
-      suggestedMedicinesRaw: payload.suggestedMedicinesRaw ? String(payload.suggestedMedicinesRaw) : "[]",
+suggestedMedicinesRaw: payload.suggestedMedicinesRaw ? String(payload.suggestedMedicinesRaw) : "[]",
       status: payload.status || "Completed",
+      // Authenticated doctor identity persisted on the history record.
+      doctorName: safeString(payload.doctorName),
+      doctorRole: safeString(payload.doctorRole),
+      specialization: safeString(payload.specialization),
+      department: safeString(payload.department),
+      createdByUserId: safeString(payload.createdByUserId),
       disclaimer: payload.disclaimer ||
         "AI-generated content is for informational purposes only and is not a substitute for professional medical advice.",
       updatedAt: nowIso,
@@ -991,6 +997,35 @@ function getCurrentDashboardConsultationDraft() {
     }
 
     saveConsultationHistory(list);
+  }
+
+// ── Authenticated doctor identity (single source of truth) ─────────────
+  // The authenticated session user (set by auth.js in window.__authUser from
+  // GET /api/auth/me) is the authoritative identity for consultation/report
+  // ownership. Settings.doctorName is ONLY an application preference and must
+  // never override the logged-in doctor.
+  function getAuthenticatedDoctor() {
+    const auth = window.__authUser && typeof window.__authUser === "object" ? window.__authUser : null;
+    if (auth && auth.full_name) {
+      return {
+        doctorId: auth.user_id || "",
+        doctorName: String(auth.full_name).trim(),
+        doctorRole: (auth.role || "").trim(),
+        specialization: (auth.specialization || "").trim(),
+        email: auth.email || "",
+      };
+    }
+    // Safe fallback: do NOT silently use Settings.doctorName — log a clear
+    // diagnostic and return an explicit "unavailable" marker instead.
+    console.warn("[Doctor Identity] Authenticated doctor unavailable; " +
+      "doctor identity will not be fabricated from Settings.");
+    return {
+      doctorId: "",
+      doctorName: "Authenticated doctor unavailable",
+      doctorRole: "",
+      specialization: "",
+      email: "",
+    };
   }
 
 async function onClickSaveConsultation() {
@@ -1010,10 +1045,20 @@ async function onClickSaveConsultation() {
     const consultationId = buildConsultationId();
     currentEditingConsultationId = null;
 
-    const settings = loadSettings();
-    const doctorName = settings && settings.doctorName ? settings.doctorName : "";
+const settings = loadSettings();
+    // Doctor identity comes from the AUTHENTICATED session user (single source
+    // of truth). Settings.doctorName is only an application preference and must
+    // never become the doctor of record for an authenticated consultation.
+    const authDoctor = getAuthenticatedDoctor();
+    const doctorName = authDoctor.doctorName;
+    const doctorId = authDoctor.doctorId;
+    const doctorRole = authDoctor.doctorRole;
+    const specialization = authDoctor.specialization;
+    // Hospital name may still come from application Settings (not a doctor identity).
     const hospitalName = settings && settings.hospitalName ? settings.hospitalName : "";
-    const department = settings && settings.department ? settings.department : "";
+    // Department on the medical record maps to the authenticated doctor's
+    // specialization, not the Settings department field.
+    const department = specialization;
 
     const nowIso = new Date().toISOString();
     const consultationDate = nowIso;
@@ -1027,6 +1072,9 @@ const payload = {
       age: draft.age ?? "",
       gender: draft.gender ?? "",
       doctor_name: doctorName ?? "",
+      doctor_role: doctorRole ?? "",
+      specialization: specialization ?? "",
+      created_by_user_id: doctorId ?? "",
       hospital_name: hospitalName ?? "",
       department: department ?? "",
       chief_complaint: draft.chiefComplaint ?? "",
@@ -1070,13 +1118,20 @@ const payload = {
         return;
       }
 
-      // Keep existing local session behavior unchanged for UI/history.
+// Keep existing local session behavior unchanged for UI/history.
+      // Carry the authenticated doctor identity onto the history record so the
+      // UI (History/Details/Report) always reflects who actually authored it.
       upsertConsultationInHistory({
         consultationId,
         payload: {
           ...draft,
           dateTime: consultationDate,
           status: "Completed",
+          doctorName: authDoctor.doctorName,
+          doctorRole: authDoctor.doctorRole,
+          specialization: authDoctor.specialization,
+          createdByUserId: authDoctor.doctorId,
+          department: specialization,
         },
       });
 
@@ -1251,9 +1306,19 @@ patientName: c.patientName ?? c.patient_name ?? "",
       clinicalSummary: c.clinicalSummary ?? c.clinical_summary ?? "",
       clinicalImpression: c.clinicalImpression ?? c.clinical_impression ?? "",
 
-      suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
+suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
 
       transcript: c.transcript ?? "",
+
+      // Doctor identity on the report comes from the consultation record itself
+      // (set at save time from the authenticated session user). This ensures the
+      // report always reflects who actually authored the consultation, never
+      // the current Settings.doctorName.
+      doctorName: c.doctorName ?? c.doctor_name ?? "",
+      doctorRole: c.doctorRole ?? c.doctor_role ?? "",
+      specialization: c.specialization ?? c.specialization ?? "",
+      department: c.department ?? c.department ?? "",
+      createdByUserId: c.createdByUserId ?? c.created_by_user_id ?? "",
 
       disclaimer: c.disclaimer ||
         "AI-generated content is for informational purposes only and is not a substitute for professional medical advice.",
@@ -2403,8 +2468,31 @@ patientName: fieldName.value || "",
       doctorNotes: fieldDoctorNotes ? fieldDoctorNotes.value : "",
       followupAdvice: fieldFollowup ? fieldFollowup.value : "",
 
-      // May be JSON string (from AI) OR plain text (user edit)
+// May be JSON string (from AI) OR plain text (user edit)
       suggestedMedicinesRaw: (fieldMedicines && fieldMedicines.value) ? fieldMedicines.value : "",
+
+      // Doctor identity comes from the AUTHENTICATED session user (single source
+      // of truth). Settings.doctorName must never override it on the report.
+      doctorName: (function () {
+        const d = getAuthenticatedDoctor();
+        return d && d.doctorName ? d.doctorName : "";
+      })(),
+      doctorRole: (function () {
+        const d = getAuthenticatedDoctor();
+        return d && d.doctorRole ? d.doctorRole : "";
+      })(),
+      specialization: (function () {
+        const d = getAuthenticatedDoctor();
+        return d && d.specialization ? d.specialization : "";
+      })(),
+      department: (function () {
+        const d = getAuthenticatedDoctor();
+        return d && d.specialization ? d.specialization : "";
+      })(),
+      createdByUserId: (function () {
+        const d = getAuthenticatedDoctor();
+        return d && d.doctorId ? d.doctorId : "";
+      })(),
 
       disclaimer:
         "AI-generated content is for informational purposes only and is not a substitute for professional medical advice.",
@@ -2530,36 +2618,31 @@ patientName: fieldName.value || "",
     return letters.toUpperCase();
   }
 
-  function updateDashboardHeaderFromSettings(settings) {
-    // Keep existing displayed value if missing (Task requirement)
-    const currentName = clinicianNameEl ? clinicianNameEl.textContent : null;
-    const currentDept = clinicianRoleEl ? clinicianRoleEl.textContent : null;
-
-    const doctorName = settings && settings.doctorName ? String(settings.doctorName).trim() : "";
+function updateDashboardHeaderFromSettings(settings) {
+    // Doctor Name / Role come from the AUTHENTICATED session user (single source
+    // of truth), never from Settings.doctorName / Settings.department. Settings
+    // only drive the hospital name shown in the header.
+    const authDoctor = getAuthenticatedDoctor();
+    const doctorName = authDoctor.doctorName;
+    const department = authDoctor.specialization;
     const hospitalName = settings && settings.hospitalName ? String(settings.hospitalName).trim() : "";
-    const department = settings && settings.department ? String(settings.department).trim() : "";
 
-    if (clinicianNameEl && doctorName) {
+    if (clinicianNameEl) {
       clinicianNameEl.textContent = doctorName;
-    } else if (clinicianNameEl && currentName) {
-      clinicianNameEl.textContent = currentName;
     }
-
-
-    if (clinicianRoleEl && department) {
+    if (clinicianRoleEl) {
       clinicianRoleEl.textContent = department;
     }
-
     if (dashboardHospitalEl && hospitalName) {
       dashboardHospitalEl.textContent = hospitalName;
     }
 
-    // If avatar photo exists, update its alt text (initials may be shown elsewhere in future)
+    // If avatar photo exists, update its alt text.
     if (clinicianAvatarPhotoEl && doctorName) {
       clinicianAvatarPhotoEl.alt = doctorName;
     }
 
-    console.log("Dashboard header updated");
+    console.log("Dashboard header updated (authenticated doctor)");
   }
 
 
@@ -2718,14 +2801,18 @@ patientName: fieldName.value || "",
     });
 
 
-    // Prepare settings-dependent UI function used throughout the file.
+// Prepare settings-dependent UI function used throughout the file.
+    // Doctor/Department come from the AUTHENTICATED session user (single source
+    // of truth), never from Settings.doctorName. Settings only drive non-identity
+    // preferences (hospital name, theme, report toggles, etc.).
     function applySettingsToUI(nextSettings) {
       const setText = (id, v) => {
         const el = document.getElementById(id);
         if (el) el.textContent = (v && String(v).trim()) ? String(v) : "—";
       };
-      setText("details-doctor-name", nextSettings.doctorName);
-      setText("details-department", nextSettings.department);
+      const authDoctor = getAuthenticatedDoctor();
+      setText("details-doctor-name", authDoctor.doctorName);
+      setText("details-department", authDoctor.specialization);
     }
 
     // expose for other local calls inside this closure
@@ -2737,7 +2824,7 @@ patientName: fieldName.value || "",
     const btnSave = document.getElementById("btn-save-settings");
     const btnReset = document.getElementById("btn-reset-settings");
 
-    function applySettingsToUI(nextSettings) {
+function applySettingsToUI(nextSettings) {
       // Update settings-driven doctor/department/hospital text wherever UI exists.
 
       // Consultation Details modal
@@ -2752,9 +2839,11 @@ patientName: fieldName.value || "",
         if (el) el.textContent = (v && String(v).trim()) ? String(v) : "—";
       };
 
-      // Consultation Details modal fields
-      setText("details-doctor-name", nextSettings.doctorName);
-      setText("details-department", nextSettings.department);
+      // Doctor/Department come from the AUTHENTICATED session user (single
+      // source of truth), never from Settings.doctorName / Settings.department.
+      const authDoctor = getAuthenticatedDoctor();
+      setText("details-doctor-name", authDoctor.doctorName);
+      setText("details-department", authDoctor.specialization);
 
       // (No extra dashboard section updates needed; inputs already show the saved values.)
 
