@@ -3,3 +3,4 @@ flask-cors
 faster-whisper
 python-dotenv
 gunicorn
+sarvamai==0.1.28
