@@ -983,6 +983,15 @@ def try_voxtral_extract(audio_path):
             f"Voxtral Step 1: found {len(chunk_files)} audio chunks."
         )
 
+        # ------------------------------------------------------------
+        # DEBUG: Show exact chunk file sent to Voxtral
+        # ------------------------------------------------------------
+
+        if chunk_files:
+            logging.info(
+                f"Voxtral chunk file: {chunk_files[0]}"
+            )
+
         if not chunk_files:
             return None, "FFmpeg did not create any audio chunks."
 
