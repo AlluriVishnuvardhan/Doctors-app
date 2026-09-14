@@ -12,6 +12,9 @@ import datetime
 import subprocess
 import urllib.request
 import urllib.error
+import base64
+import tempfile
+import requests
 from pathlib import Path
 
 import functools
@@ -67,6 +70,8 @@ WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3")
 
+VOXTRAL_API_URL = "http://127.0.0.1:8080/v1/chat/completions"
+
 # Sarvam SDK config (official)
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
 
@@ -87,18 +92,25 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-# ─── Load Whisper model (once at startup) ─────────────────────────────────────
-log.info(f"Loading faster-whisper model: '{WHISPER_MODEL}'")
-log.info("(First run will download the model — subsequent runs load from cache)")
+# ─── Lazy Load Whisper model ──────────────────────────────────────────────────
+_whisper_model_instance = None
+_whisper_model_initialized = False
 
-try:
-    from faster_whisper import WhisperModel
+def get_whisper_model():
+    global _whisper_model_instance, _whisper_model_initialized
+    if _whisper_model_initialized:
+        return _whisper_model_instance
+    log.info(f"Loading faster-whisper model: '{WHISPER_MODEL}'...")
+    try:
+        from faster_whisper import WhisperModel
+        _whisper_model_instance = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
+        log.info(f"✅ Whisper model '{WHISPER_MODEL}' loaded successfully")
+    except Exception as e:
+        log.error(f"❌ Failed to load Whisper model: {e}")
+        _whisper_model_instance = None
+    _whisper_model_initialized = True
+    return _whisper_model_instance
 
-    whisper_model = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
-    log.info(f"✅ Whisper model '{WHISPER_MODEL}' loaded successfully")
-except Exception as e:
-    log.error(f"❌ Failed to load Whisper model: {e}")
-    whisper_model = None
 
 
 # ─── Flask app ────────────────────────────────────────────────────────────────
@@ -120,6 +132,51 @@ app.config["SESSION_COOKIE_SECURE"] = False
 # hostnames. Leaving it unset keeps it scoped to the exact host that logged in.
 app.config["SESSION_COOKIE_PATH"] = "/"
 app.config["SESSION_COOKIE_DOMAIN"] = None
+
+# ─── Global Error Handlers (Guarantee valid JSON for all API errors) ──────────
+@app.errorhandler(400)
+def bad_request_error(e):
+    msg = e.description if hasattr(e, "description") else "Bad request."
+    log.warning("[HTTP 400] %s", msg)
+    return jsonify({"success": False, "error": str(msg), "message": str(msg)}), 400
+
+@app.errorhandler(401)
+def unauthorized_error(e):
+    msg = e.description if hasattr(e, "description") else "Unauthorized: Please log in."
+    log.warning("[HTTP 401] %s", msg)
+    return jsonify({"success": False, "error": str(msg), "message": str(msg)}), 401
+
+@app.errorhandler(403)
+def forbidden_error(e):
+    msg = e.description if hasattr(e, "description") else "Forbidden: Access denied."
+    log.warning("[HTTP 403] %s", msg)
+    return jsonify({"success": False, "error": str(msg), "message": str(msg)}), 403
+
+@app.errorhandler(404)
+def not_found_error(e):
+    if request.path.startswith("/api/"):
+        log.warning("[HTTP 404] API endpoint not found: %s", request.path)
+        return jsonify({"success": False, "error": f"API endpoint not found: {request.path}", "message": f"API endpoint not found: {request.path}"}), 404
+    return send_file(str(BASE_DIR / "index.html"))
+
+@app.errorhandler(405)
+def method_not_allowed_error(e):
+    msg = f"Method {request.method} not allowed for {request.path}."
+    log.warning("[HTTP 405] %s", msg)
+    return jsonify({"success": False, "error": msg, "message": msg}), 405
+
+@app.errorhandler(500)
+def internal_server_error(e):
+    log.exception("[HTTP 500] Internal server error on %s: %s", request.path, e)
+    return jsonify({"success": False, "error": "Internal server error. Please check server logs.", "message": "Internal server error. Please check server logs."}), 500
+
+@app.errorhandler(Exception)
+def handle_uncaught_exception(e):
+    log.exception("[UNCAUGHT EXCEPTION] on %s: %s", request.path, e)
+    code = e.code if hasattr(e, "code") and isinstance(e.code, int) else 500
+    msg = getattr(e, "description", str(e))
+    return jsonify({"success": False, "error": str(msg), "message": str(msg)}), code
+
 
 
 # ─── Initialize users & audit tables + seed default users ────────────────────
@@ -238,21 +295,23 @@ def detect_audio_extension_and_validate(
     return "bin", True, None
 
 
-# ─── /api/transcribe (UNCHANGED Whisper pipeline) ─────────────────────────────
+# ─── /api/transcribe (Voxtral pipeline) ──────────────────────────────────────
 @app.route("/api/transcribe", methods=["POST"])
 @login_required
 @role_required("Administrator", "Doctor")
 def transcribe():
-    """Receives audio blob, saves for debugging, converts to WAV using FFmpeg, transcribes with local Whisper."""
-    # SAFE debug: only confirms the authenticicated transcribe request reached
-    # the backend. Does not log audio content, cookies, or secrets.
-    log.info("[TRANSCRIBE DEBUG] authenticated transcription request received; session user_id=%s",
-             session.get("user_id", "-"))
-    if whisper_model is None:
-        return jsonify({"error": "Whisper model failed to load. Check server startup logs."}), 500
+    """Receives audio and processes it using local Voxtral."""
+
+    log.info(
+        "[TRANSCRIBE DEBUG] authenticated transcription request received; session user_id=%s",
+        session.get("user_id", "-")
+    )
 
     if "audio" not in request.files:
-        return jsonify({"error": "No audio file provided in request."}), 400
+        return jsonify({
+            "success": False,
+            "error": "No audio file provided in request."
+        }), 400
 
     audio_file = request.files["audio"]
     audio_bytes = audio_file.read()
@@ -263,7 +322,7 @@ def transcribe():
 
     if not is_valid:
         log.error(f"Validation error: {err_msg}")
-        return jsonify({"error": f"Invalid audio data: {err_msg}"}), 400
+        return jsonify({"success": False, "error": f"Invalid audio data: {err_msg}"}), 400
 
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     debug_filename = f"recording_{timestamp}.{ext}"
@@ -377,227 +436,162 @@ def transcribe():
         log.info("Audio normalization failed, using fallback audio")
         normalized_audio_path_for_whisper = cleaned_audio_path_for_whisper
 
-    # ─── Silence / non-speech removal (FFmpeg silencedetect pre-VAD) ──────
-    vad_filtered_wav_filename = f"recording_{timestamp}_vad_filtered.wav"
-    vad_filtered_wav_path = DEBUG_AUDIO_DIR / vad_filtered_wav_filename
-
-    log.info("Running silence detection...")
-
+    # ─── REMOVED: aggressive VAD/silencedetect step ────────────────────────────
+    # The silencedetect=n=-35dB:d=0.5 filter was classifying real speech pauses
+    # as silence and stripping ~80% of a 30-second live mic recording, leaving
+    # only 5–6 seconds in the debug vad_filtered.wav.  Voxtral was already
+    # receiving the full wav_path anyway, so this step was pure dead code that
+    # created misleading debug files.  It has been removed.  The normalised
+    # audio (noise-reduced + loudness-normalised) is now passed to Voxtral
+    # directly so it benefits from the pre-processing.
     processed_audio_path_for_whisper = normalized_audio_path_for_whisper
-    try:
-        # Detect silence ranges.
-        # Using -af silencedetect, then parse stderr to extract silence start/end.
-        # We'll keep non-silent regions by generating a concat list.
-        silencedetect_cmd = [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(normalized_audio_path_for_whisper),
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            "16000",
-            "-af",
-            "silencedetect=n=-35dB:d=0.5",
-            "-f",
-            "null",
-            "-",
-        ]
-        proc = subprocess.run(
-            silencedetect_cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True,
-        )
-        stderr_text = proc.stderr.decode("utf-8", errors="ignore")
 
-        import re
-
-        # Parse lines like: [silencedetect @ ...] silence_start: 12.34
-        # and silence_end: 15.67
-        silence_starts = [float(x) for x in re.findall(r"silence_start:\s*([0-9]+\.?[0-9]*)", stderr_text)]
-        silence_ends = [float(x) for x in re.findall(r"silence_end:\s*([0-9]+\.?[0-9]*)", stderr_text)]
-
-        # If we cannot parse cleanly, fallback.
-        if not silence_starts or not silence_ends or len(silence_starts) != len(silence_ends):
-            log.info("Silence detection parse incomplete, using normalized audio")
-            log.info("Silence detection completed")
-            processed_audio_path_for_whisper = normalized_audio_path_for_whisper
-        else:
-            # Build non-silence segments. We need duration.
-            # Use ffprobe duration.
-            probe_cmd = [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "default=noprint_wrappers=1:nokey=1",
-                str(normalized_audio_path_for_whisper),
-            ]
-            probe = subprocess.run(probe_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-            duration_str = probe.stdout.decode("utf-8", errors="ignore").strip()
-            total_duration = float(duration_str) if duration_str else 0.0
-
-            keep_segments = []
-            prev = 0.0
-            for s, e in zip(silence_starts, silence_ends):
-                # non-speech chunk from prev -> s
-                if s - prev >= 0.25:
-                    keep_segments.append((prev, max(prev, s - 0.05)))
-                prev = min(total_duration, e + 0.05)
-
-            # trailing chunk
-            if total_duration - prev >= 0.25:
-                keep_segments.append((prev, total_duration))
-
-            # If nothing to keep, fallback.
-            if not keep_segments:
-                log.info("No non-silent segments found, using normalized audio")
-                log.info("Silence detection completed")
-                processed_audio_path_for_whisper = normalized_audio_path_for_whisper
-            else:
-                # Create concat list using segment exact cuts.
-                # Use -ss/-to with re-encoding to PCM wav.
-                list_path = DEBUG_AUDIO_DIR / f"recording_{timestamp}_concat_list.txt"
-                with open(list_path, "w", encoding="utf-8") as lf:
-                    for (start, end) in keep_segments:
-                        # 'duration' concat demuxer needs exact start; easiest is using 'trim' filter, but concat demuxer is simpler with -ss/-to per segment.
-                        # We'll write multiple file entries using the same file with in/out times.
-                        lf.write(f"file '{normalized_audio_path_for_whisper}'\n")
-                        lf.write(f"inpoint {start:.3f}\n")
-                        lf.write(f"outpoint {end:.3f}\n")
-
-                concat_cmd = [
-                    "ffmpeg",
-                    "-y",
-                    "-f",
-                    "concat",
-                    "-safe",
-                    "0",
-                    "-i",
-                    str(list_path),
-                    "-vn",
-                    "-ac",
-                    "1",
-                    "-ar",
-                    "16000",
-                    "-c:a",
-                    "pcm_s16le",
-                    str(vad_filtered_wav_path),
-                ]
-                subprocess.run(concat_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-
-                if vad_filtered_wav_path.exists() and vad_filtered_wav_path.stat().st_size > 0:
-                    processed_audio_path_for_whisper = vad_filtered_wav_path
-                else:
-                    processed_audio_path_for_whisper = normalized_audio_path_for_whisper
-
-                log.info("Silence detection completed")
-
-        log.info("Using processed audio for Whisper")
-    except Exception:
-        log.info("Preprocessing failed, using fallback audio")
-        processed_audio_path_for_whisper = normalized_audio_path_for_whisper
-
-    log.info("Running Whisper transcribe on processed audio")
-
-
+    log.info("Running Voxtral on processed (normalised) audio")
 
     original_size = len(audio_bytes)
-
     converted_size = wav_path.stat().st_size
 
+    # Calculate and log audio duration for both the uploaded file and converted WAV
+    # 16 kHz, mono, 16-bit PCM  →  32 000 bytes per second
+    bytes_per_sec_pcm = 16000 * 1 * 2
+    wav_header_bytes  = 44
+    converted_duration_sec = max(0.0, (converted_size - wav_header_bytes) / bytes_per_sec_pcm)
+
     log.info("━━━ AUDIO CONVERSION (FFMPEG) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    log.info(f"  Original File   : {debug_filename}")
-    log.info(f"  Original Format : {content_type}")
-    log.info(f"  Original Size   : {original_size} bytes ({original_size / 1024:.1f} KB)")
-    log.info(f"  Converted Path  : {wav_path}")
-    log.info(f"  Converted Size  : {converted_size} bytes ({converted_size / 1024:.1f} KB)")
+    log.info(f"  Original File     : {debug_filename}")
+    log.info(f"  Original Format   : {content_type}")
+    log.info(f"  Original Size     : {original_size} bytes ({original_size / 1024:.1f} KB)")
+    log.info(f"  Converted Path    : {wav_path}")
+    log.info(f"  Converted Size    : {converted_size} bytes ({converted_size / 1024:.1f} KB)")
+    log.info(f"  [Audio] Uploaded recording duration : ~{converted_duration_sec:.1f} seconds")
+    log.info(f"  [Audio] Converted WAV duration      : ~{converted_duration_sec:.1f} seconds")
+    log.info(f"  Voxtral input     : {processed_audio_path_for_whisper.name}")
     log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
     try:
-        segments, info = whisper_model.transcribe(
+        voxtral_result, voxtral_error = try_voxtral_extract(
+        str(processed_audio_path_for_whisper)
+    )
 
-            str(processed_audio_path_for_whisper),
-            beam_size=5,
-            language=None,
-            vad_filter=True,
-            vad_parameters={"min_silence_duration_ms": 500},
-        )
+        if voxtral_result is None:
+            log.error("Voxtral extraction failed: %s", voxtral_error)
+            return jsonify({
+                "success": False,
+                "error": f"Voxtral processing failed: {voxtral_error}"
+            }), 500
 
-
-        transcript_parts = []
-        for seg in segments:
-            text = seg.text.strip()
-            if text:
-                transcript_parts.append(text)
-
-        transcript_text = " ".join(transcript_parts).strip()
-        duration = round(info.duration, 1)
-        language = info.language
-
-        log.info("━━━ WHISPER (LOCAL) RESPONSE ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        log.info(f"  Language   : {language} (confidence: {info.language_probability:.2f})")
-        log.info(f"  Duration   : {duration}s")
-        log.info(f"  Transcript : {transcript_text!r}")
-        log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        transcript_text = str(
+            voxtral_result.get("transcript") or ""
+        ).strip()
 
         if not transcript_text:
-            return jsonify(
-                {
-                    "error": (
-                        "Whisper returned an empty transcript. "
-                        "The audio may be silent, too noisy, or contain no speech. "
-                        "Try speaking clearly and closer to the microphone."
-                    ),
-                    "debug": {
-                        "file": wav_filename,
-                        "size_kb": round(converted_size / 1024, 1),
-                        "duration": duration,
-                        "language": language,
-                    },
-                }
-            )
+            return jsonify({
+                "success": False,
+                "error": (
+                    "Voxtral returned an empty transcript. "
+                    "The audio may be silent, too noisy, or contain no speech."
+                ),
+                "debug": {
+                    "file": wav_filename,
+                    "size_kb": round(converted_size / 1024, 1),
+                    "model": "Voxtral-Mini-3B-2507-Q4_K_M",
+                },
+            }), 400
 
-        sarvam_result = None
-        sarvam_error = None
+        patient_details = voxtral_result.get("patient_details") or {}
 
-        log.info("try_sarvam_extract() being called")
-        try:
-            sarvam_result = try_sarvam_extract(transcript_text)
-            log.info(f"try_sarvam_extract() returned: {('None' if not sarvam_result else 'DATA')}")
-            if not sarvam_result:
-                sarvam_error = "sarvam returned no usable output"
-        except Exception as e:
-            sarvam_error = str(e)[:200]
+        symptoms = voxtral_result.get("symptoms") or ""
+        if isinstance(symptoms, list):
+            symptoms = ", ".join(str(item) for item in symptoms)
 
+        medicines = voxtral_result.get("medicines") or ""
+        if isinstance(medicines, list):
+            medicines = ", ".join(str(item) for item in medicines)
+
+        clinical_data = {
+            "patient_name": patient_details.get("name"),
+            "age": patient_details.get("age"),
+            "gender": patient_details.get("gender"),
+            "chief_complaint": voxtral_result.get("chief_complaint"),
+            "symptoms": symptoms,
+            "duration": voxtral_result.get("duration"),
+            "medical_history": voxtral_result.get("medical_history"),
+            "clinical_summary": voxtral_result.get("clinical_summary"),
+            "clinical_impression": voxtral_result.get("clinical_impression"),
+            "recommended_medicines": medicines,
+            "disclaimer": (
+                voxtral_result.get("disclaimer")
+                or "This output is AI-generated and should not be considered a medical diagnosis."
+            ),
+        }
+
+        log.info("━━━ VOXTRAL (LOCAL) RESPONSE ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        log.info("  Model      : Voxtral-Mini-3B-2507-Q4_K_M")
+        log.info("  Transcript : %r", transcript_text)
+        log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
         resp_payload = {
+            "success": True,
             "transcript": transcript_text,
+
+            # Keep this key for existing frontend compatibility.
+            # The actual processing is done by Voxtral.
+            "sarvam": clinical_data,
             "debug": {
                 "file": wav_filename,
                 "path": str(wav_path),
                 "size_kb": round(converted_size / 1024, 1),
-                "duration": duration,
-                "language": language,
-                "model": WHISPER_MODEL,
+                "model": "Voxtral-Mini-3B-2507-Q4_K_M",
             },
         }
 
-        # keep existing behaviour keys
-        if sarvam_result:
-            resp_payload["sarvam"] = sarvam_result
-        if sarvam_error:
-            resp_payload["sarvam_error"] = sarvam_error
-
         return jsonify(resp_payload)
-
     except Exception as e:
-        log.error(f"Whisper transcription error: {e}")
-        return jsonify({"error": f"Transcription failed: {str(e)}"}), 500
+        log.exception("Voxtral processing error")
+        return jsonify({
+            "success": False,
+            "error": f"Voxtral processing failed: {str(e)}"
+        }), 500
+
+
+def normalize_analysis_result(data: dict, source_label: str) -> dict:
+    if not isinstance(data, dict):
+        data = {}
+    patient_name = data.get("patientName") or data.get("patient_name")
+    age = data.get("age")
+    gender = data.get("gender")
+    chief_complaint = data.get("chiefComplaint") or data.get("chief_complaint")
+    symptoms = data.get("symptoms")
+    duration = data.get("duration")
+    medical_history = data.get("medicalHistory") or data.get("medical_history")
+    clinical_summary = data.get("clinicalSummary") or data.get("clinical_summary")
+    clinical_impression = data.get("clinicalImpression") or data.get("clinical_impression")
+    recommended_medicines = data.get("recommended_medicines") or data.get("recommendedMedicines")
+    disclaimer = data.get("disclaimer")
+
+    return {
+        "success": True,
+        # camelCase keys
+        "patientName": patient_name,
+        "age": age,
+        "gender": gender,
+        "chiefComplaint": chief_complaint,
+        "symptoms": symptoms,
+        "duration": duration,
+        "medicalHistory": medical_history,
+        "clinicalSummary": clinical_summary,
+        "clinicalImpression": clinical_impression,
+        "recommendedMedicines": recommended_medicines,
+        "disclaimer": disclaimer,
+        # snake_case keys (for broad frontend compatibility)
+        "patient_name": patient_name,
+        "chief_complaint": chief_complaint,
+        "medical_history": medical_history,
+        "clinical_summary": clinical_summary,
+        "clinical_impression": clinical_impression,
+        "recommended_medicines": recommended_medicines,
+        "_source": source_label,
+    }
 
 
 # ─── /api/analyze ─────────────────────────────────────────────────────────────
@@ -605,28 +599,38 @@ def transcribe():
 @login_required
 @role_required("Administrator", "Doctor")
 def analyze():
-    body = request.get_json()
+    try:
+        body = request.get_json(silent=True)
+        if not body or "transcript" not in body:
+            return jsonify({"success": False, "error": "No transcript provided"}), 400
 
-    if not body or "transcript" not in body:
-        return jsonify({"error": "No transcript provided"}), 400
+        transcript = (body.get("transcript") or "").strip()
+        if not transcript:
+            return jsonify({"success": False, "error": "Transcript is empty"}), 400
 
-    transcript = body["transcript"].strip()
-    if not transcript:
-        return jsonify({"error": "Transcript is empty"}), 400
+        log.info("━━━ AI ANALYSIS REQUEST ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        log.info(f"  Length: {len(transcript)} chars")
 
-    log.info("━━━ AI ANALYSIS REQUEST ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    log.info(f"  Length: {len(transcript)} chars")
+        if SARVAM_API_KEY:
+            sarvam_res = try_sarvam_extract(transcript)
+            if sarvam_res:
+                log.info(f"  Source : Sarvam AI ({SARVAM_MODEL})")
+                log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+                return jsonify(normalize_analysis_result(sarvam_res, f"Sarvam AI ({SARVAM_MODEL})"))
 
-    ollama_result = try_ollama_analysis(transcript)
-    if ollama_result:
-        log.info(f"  Source : Ollama ({OLLAMA_MODEL})")
+        ollama_result = try_ollama_analysis(transcript)
+        if ollama_result:
+            log.info(f"  Source : Ollama ({OLLAMA_MODEL})")
+            log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            return jsonify(normalize_analysis_result(ollama_result, f"Ollama ({OLLAMA_MODEL})"))
+
+        log.info("  Source : Rule-based extraction (Ollama/Sarvam not running)")
         log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        return jsonify(ollama_result)
-
-    log.info("  Source : Rule-based extraction (Ollama not running)")
-    log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    result = rule_based_extraction(transcript)
-    return jsonify(result)
+        result = rule_based_extraction(transcript)
+        return jsonify(normalize_analysis_result(result, "rule-based (fallback)"))
+    except Exception as e:
+        log.exception("Error in /api/analyze")
+        return jsonify({"success": False, "error": f"Analysis failed: {str(e)}"}), 500
 
 
 # ─── /api/analyze_conversation ─────────────────────────────────────────────
@@ -634,52 +638,94 @@ def analyze():
 @login_required
 @role_required("Administrator", "Doctor")
 def analyze_conversation():
-    body = request.get_json()
-    if not body:
-        return jsonify({"error": "No JSON body provided"}), 400
+    try:
+        body = request.get_json(silent=True)
+        if not body:
+            return jsonify({"success": False, "error": "No JSON body provided"}), 400
 
-    required = ["transcript", "doctorUtterances", "patientUtterances"]
-    for k in required:
-        if k not in body:
-            return jsonify({"error": f"Missing field: {k}"}), 400
+        required = ["transcript", "doctorUtterances", "patientUtterances"]
+        for k in required:
+            if k not in body:
+                return jsonify({"success": False, "error": f"Missing field: {k}"}), 400
 
-    transcript = (body.get("transcript") or "").strip()
-    doctor_utterances = body.get("doctorUtterances") or []
-    patient_utterances = body.get("patientUtterances") or []
+        transcript = (body.get("transcript") or "").strip()
+        doctor_utterances = body.get("doctorUtterances") or []
+        patient_utterances = body.get("patientUtterances") or []
 
-    if not transcript:
-        return jsonify({"error": "Transcript is empty"}), 400
+        if not transcript:
+            return jsonify({"success": False, "error": "Transcript is empty"}), 400
 
-    if not isinstance(doctor_utterances, list) or not isinstance(patient_utterances, list):
-        return jsonify({"error": "doctorUtterances and patientUtterances must be arrays"}), 400
+        if not isinstance(doctor_utterances, list) or not isinstance(patient_utterances, list):
+            return jsonify({"success": False, "error": "doctorUtterances and patientUtterances must be arrays"}), 400
 
-    doctor_text = " ".join([str(u).strip() for u in doctor_utterances if str(u).strip()])
-    patient_text = " ".join([str(u).strip() for u in patient_utterances if str(u).strip()])
+        doctor_text = " ".join([str(u).strip() for u in doctor_utterances if str(u).strip()])
+        patient_text = " ".join([str(u).strip() for u in patient_utterances if str(u).strip()])
 
-    log.info("━━━ AI CONVERSATION ANALYSIS REQUEST ━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    log.info(f"  Transcript length: {len(transcript)} chars")
-    log.info(f"  Doctor utterances : {len(doctor_utterances)}")
-    log.info(f"  Patient utterances: {len(patient_utterances)}")
+        log.info("━━━ AI CONVERSATION ANALYSIS REQUEST ━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        log.info(f"  Transcript length: {len(transcript)} chars")
+        log.info(f"  Doctor utterances : {len(doctor_utterances)}")
+        log.info(f"  Patient utterances: {len(patient_utterances)}")
 
-    ollama_result = try_ollama_conversation_analysis(
-        transcript=transcript,
-        doctor_text=doctor_text,
-        patient_text=patient_text,
-    )
-    if ollama_result:
-        log.info(f"  Source : Ollama ({OLLAMA_MODEL})")
+        if SARVAM_API_KEY:
+            log.info("  Attempting Sarvam AI extraction for conversation...")
+            sarvam_res = try_sarvam_extract(transcript)
+            if sarvam_res:
+                log.info(f"  Source : Sarvam AI ({SARVAM_MODEL})")
+                log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+                return jsonify(normalize_analysis_result(sarvam_res, f"Sarvam AI ({SARVAM_MODEL})"))
+
+        ollama_result = try_ollama_conversation_analysis(
+            transcript=transcript,
+            doctor_text=doctor_text,
+            patient_text=patient_text,
+        )
+        if ollama_result:
+            log.info(f"  Source : Ollama ({OLLAMA_MODEL})")
+            log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            return jsonify(normalize_analysis_result(ollama_result, f"Ollama ({OLLAMA_MODEL})"))
+
+        log.info("  Source : Rule-based conversation extraction (Sarvam/Ollama unavailable)")
         log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        return jsonify(ollama_result)
-
-    log.info("  Source : Rule-based extraction (Ollama not running)")
-    log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    result = rule_based_conversation_extraction(transcript, doctor_text, patient_text)
-    return jsonify(result)
+        result = rule_based_conversation_extraction(transcript, doctor_text, patient_text)
+        return jsonify(normalize_analysis_result(result, "rule-based conversation (fallback)"))
+    except Exception as e:
+        log.exception("Error in /api/analyze_conversation")
+        return jsonify({"success": False, "error": f"Conversation analysis failed: {str(e)}"}), 500
 
 
 # ─── Ollama helper ────────────────────────────────────────────────────────────
 def try_ollama_analysis(transcript: str) -> dict | None:
     """Calls local Ollama API. Returns None if Ollama is not available."""
+    PROMPT = """You are a clinical documentation AI. Extract clinical information from the transcript.
+Return ONLY a valid JSON object with keys: patientName, age, gender, chiefComplaint, symptoms, duration, medicalHistory, clinicalSummary, clinicalImpression.
+Do not wrap in markdown.
+
+Transcript:
+""" + transcript
+
+    payload = json.dumps(
+        {
+            "model": OLLAMA_MODEL,
+            "prompt": PROMPT,
+            "stream": False,
+            "format": "json",
+        }
+    ).encode("utf-8")
+
+    try:
+        req = urllib.request.Request(
+            f"{OLLAMA_URL}/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return json.loads(data.get("response", "{}"))
+    except Exception:
+        log.info("  Ollama analysis unavailable, using fallback")
+        return None
+
 
 
 def try_ollama_conversation_analysis(transcript: str, doctor_text: str, patient_text: str) -> dict | None:
@@ -723,7 +769,7 @@ Full transcript:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=3) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return json.loads(data.get("response", "{}"))
     except Exception:
@@ -811,14 +857,18 @@ def try_sarvam_extract(transcript: str) -> dict | None:
             f"Transcript:\n{transcript}\n"
         )
 
-        resp = client.chat.completions(
-            model=SARVAM_MODEL or "sarvam-105b",
-            messages=[
-                {"role": "system", "content": "You output strict JSON only."},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=0.2,
-        )
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(
+                client.chat.completions,
+                model=SARVAM_MODEL or "sarvam-105b",
+                messages=[
+                    {"role": "system", "content": "You output strict JSON only."},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.2,
+            )
+            resp = future.result(timeout=5.0)
 
         log.info("Sarvam response received")
 
@@ -866,6 +916,396 @@ def try_sarvam_extract(transcript: str) -> dict | None:
         log.info("Sarvam failed, using fallback")
         log.info(f"Sarvam exception: {str(e)}")
         return None
+
+def try_voxtral_extract(audio_path):
+    """
+    Two-step local Voxtral pipeline:
+
+    Step 1:
+        Audio -> 60-second chunks -> complete transcript
+
+    Step 2:
+        Complete transcript -> clinical information JSON
+    """
+
+    try:
+        # ============================================================
+        # STEP 1: AUDIO -> TRANSCRIPT
+        # ============================================================
+
+        # Create temporary directory for audio chunks
+        chunk_dir = tempfile.mkdtemp(prefix="voxtral_chunks_")
+
+        chunk_pattern = os.path.join(
+            chunk_dir,
+            "chunk_%03d.wav"
+        )
+
+        # ------------------------------------------------------------
+        # Split audio into 60-second chunks
+        # ------------------------------------------------------------
+
+        split_command = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            audio_path,
+            "-f",
+            "segment",
+            "-segment_time",
+            "60",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            chunk_pattern
+        ]
+
+        logging.info(
+            "Voxtral Step 1: splitting audio into 60-second chunks..."
+        )
+
+        subprocess.run(
+            split_command,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE
+        )
+
+        # Get all generated WAV chunks
+        chunk_files = sorted(
+            os.path.join(chunk_dir, filename)
+            for filename in os.listdir(chunk_dir)
+            if filename.endswith(".wav")
+        )
+
+        logging.info(
+            f"Voxtral Step 1: found {len(chunk_files)} audio chunks."
+        )
+
+        if not chunk_files:
+            return None, "FFmpeg did not create any audio chunks."
+
+        # Store transcript from every chunk
+        all_transcripts = []
+
+        # ------------------------------------------------------------
+        # Transcribe each chunk
+        # ------------------------------------------------------------
+
+        for index, chunk_file in enumerate(chunk_files, start=1):
+
+            logging.info(
+                f"Voxtral Step 1: generating transcript "
+                f"for chunk {index}/{len(chunk_files)}..."
+            )
+
+            with open(chunk_file, "rb") as f:
+                chunk_bytes = f.read()
+
+            chunk_base64 = base64.b64encode(
+                chunk_bytes
+            ).decode("utf-8")
+
+            transcription_prompt = """
+Transcribe all speech in this audio segment.
+
+Return ONLY the spoken doctor-patient conversation as plain text.
+
+Do not summarize.
+Do not extract clinical information.
+Do not return JSON.
+Do not explain anything.
+Do not say that you need tools.
+
+Transcribe all speech present in this audio segment.
+
+Preserve the conversation as accurately as possible.
+"""
+
+            transcription_payload = {
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": transcription_prompt
+                            },
+                            {
+                                "type": "input_audio",
+                                "input_audio": {
+                                    "data": chunk_base64,
+                                    "format": "wav"
+                                }
+                            }
+                        ]
+                    }
+                ],
+                "max_tokens": 2500
+            }
+
+            response = requests.post(
+                VOXTRAL_API_URL,
+                json=transcription_payload,
+                timeout=300
+            )
+
+            response.raise_for_status()
+
+            result = response.json()
+
+            chunk_transcript = (
+                result["choices"][0]["message"]["content"]
+            )
+
+            chunk_transcript = chunk_transcript.strip()
+
+            # --------------------------------------------------------
+            # Remove markdown fences if Voxtral adds them
+            # --------------------------------------------------------
+
+            if chunk_transcript.startswith("```"):
+                chunk_transcript = chunk_transcript.strip("`").strip()
+
+            logging.info(
+                f"VOXTRAL CHUNK {index} TRANSCRIPT:"
+            )
+            logging.info(chunk_transcript)
+
+            # --------------------------------------------------------
+            # Save non-empty transcript
+            # --------------------------------------------------------
+
+            if chunk_transcript:
+                all_transcripts.append(chunk_transcript)
+
+            else:
+                logging.warning(
+                    f"Voxtral returned an empty transcript "
+                    f"for chunk {index}."
+                )
+
+        # ============================================================
+        # COMBINE ALL TRANSCRIPTS
+        # ============================================================
+
+        transcript = "\n\n".join(
+            all_transcripts
+        ).strip()
+
+        logging.info(
+            "============================================================"
+        )
+        logging.info("VOXTRAL COMPLETE TRANSCRIPT:")
+        logging.info(transcript)
+        logging.info(
+            "============================================================"
+        )
+
+        if not transcript:
+            return None, "Voxtral returned an empty transcript."
+
+        # ============================================================
+        # STEP 2: TRANSCRIPT -> CLINICAL INFORMATION
+        # ============================================================
+
+        clinical_prompt = f"""
+You are a clinical information extraction assistant.
+
+Analyze the complete doctor-patient conversation below.
+
+Extract ONLY information that is explicitly stated in the conversation.
+
+STRICT RULES:
+
+1. NEVER invent, guess, assume, or infer medical information.
+
+2. The PATIENT'S statements have priority.
+   A doctor's question is NOT a symptom or medical history unless
+   the patient confirms it.
+
+3. CHIEF COMPLAINT:
+   - Identify the main reason why the patient came to the doctor today.
+   - This can be a health concern, symptom, condition, or request.
+   - Example: "I want to get pregnant" -> chief_complaint.
+   - Do NOT put this in symptoms unless it is also an actual symptom.
+
+4. SYMPTOMS:
+   - Include ONLY physical or clinical symptoms explicitly reported
+     by the patient.
+   - Examples: fever, headache, cough, pain, nausea.
+   - Do NOT include requests, goals, questions, or lifestyle information.
+
+5. DURATION:
+   - Include duration ONLY when the conversation explicitly connects
+     the duration to a symptom or chief complaint.
+   - Example: "I have had headaches for 3 days" -> "3 days".
+   - Do NOT infer duration from events such as marriage, pregnancy plans,
+     previous visits, or general statements.
+
+6. MEDICAL HISTORY:
+   - Include ONLY previously known medical conditions explicitly stated.
+   - Do not convert symptoms into medical history.
+
+7. CURRENT MEDICATIONS:
+   - Include ONLY medicines the patient explicitly says they are currently
+     taking or using.
+   - A doctor's recommendation is NOT a current medication.
+
+8. ALLERGIES:
+   - Include ONLY allergies explicitly confirmed by the patient.
+   - If the patient denies allergies or the information is unclear,
+     return [].
+
+9. FAMILY HISTORY:
+   - Include only medically relevant family history explicitly stated.
+   - Do not include general family circumstances.
+
+10. CLINICAL IMPRESSION:
+   - Include only a diagnosis or clinical impression explicitly established
+     by the doctor.
+   - Do NOT diagnose the patient yourself.
+   - If no clear diagnosis or impression is stated, return null.
+
+11. MEDICINES:
+   - Include medicines explicitly prescribed or recommended by the doctor.
+   - Do not treat medicines mentioned only as current medication as
+     recommendations unless the doctor recommends them.
+
+12. CLINICAL SUMMARY:
+   - Summarize only confirmed information from the conversation.
+   - Do not add diagnoses or assumptions.
+
+13. If information is unavailable, use null or [].
+
+14. Return ONLY valid JSON.
+   Do NOT return markdown.
+   Do NOT use ```json.
+   Do NOT add explanations before or after the JSON.
+
+Use EXACTLY this structure:
+
+{{
+    "patient_details": {{
+        "name": null,
+        "age": null,
+        "gender": null
+    }},
+    "chief_complaint": null,
+    "symptoms": [],
+    "duration": null,
+    "medical_history": [],
+    "current_medications": [],
+    "allergies": [],
+    "family_history": [],
+    "clinical_summary": null,
+    "clinical_impression": null,
+    "medicines": [],
+    "disclaimer": "This output is AI-generated and should not be considered a medical diagnosis."
+}}
+
+Doctor-patient conversation:
+
+{transcript}
+"""
+
+        clinical_payload = {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": clinical_prompt
+                }
+            ],
+            "max_tokens": 2000
+        }
+
+        logging.info(
+            "Voxtral Step 2: extracting clinical information..."
+        )
+
+        response = requests.post(
+            VOXTRAL_API_URL,
+            json=clinical_payload,
+            timeout=300
+        )
+
+        response.raise_for_status()
+
+        result = response.json()
+
+        clinical_output = (
+            result["choices"][0]["message"]["content"]
+        )
+
+        clinical_output = clinical_output.strip()
+
+        logging.info(
+            "VOXTRAL CLINICAL RAW OUTPUT:"
+        )
+        logging.info(clinical_output)
+
+        # ============================================================
+        # CLEAN MARKDOWN CODE FENCES
+        # ============================================================
+
+        if clinical_output.startswith("```json"):
+            clinical_output = clinical_output[7:]
+
+        if clinical_output.startswith("```"):
+            clinical_output = clinical_output[3:]
+
+        if clinical_output.endswith("```"):
+            clinical_output = clinical_output[:-3]
+
+        clinical_output = clinical_output.strip()
+
+        # ============================================================
+        # FIND JSON OBJECT
+        # ============================================================
+
+        json_start = clinical_output.find("{")
+        json_end = clinical_output.rfind("}")
+
+        if json_start == -1 or json_end == -1:
+            raise ValueError(
+                f"Voxtral did not return valid JSON. "
+                f"Raw output: {clinical_output[:500]}"
+            )
+
+        clinical_output = clinical_output[
+            json_start:json_end + 1
+        ]
+
+        logging.info(
+            "VOXTRAL CLEANED JSON:"
+        )
+        logging.info(clinical_output)
+
+        # ============================================================
+        # JSON -> PYTHON DICTIONARY
+        # ============================================================
+
+        clinical_data = json.loads(
+            clinical_output
+        )
+
+        # Add complete transcript
+        clinical_data["transcript"] = transcript
+
+        logging.info(
+            "Voxtral Step 2 completed successfully."
+        )
+
+        return clinical_data, None
+
+    except Exception as e:
+
+        logging.exception(
+            "Voxtral two-step processing failed"
+        )
+
+        return None, str(e)
 
 
 # ─── Rule-based clinical extraction (existing fallback) ────────────────────
@@ -987,7 +1427,7 @@ def status():
 
     return jsonify(
         {
-            "whisper_loaded": whisper_model is not None,
+            "whisper_loaded": _whisper_model_instance is not None,
             "whisper_model": WHISPER_MODEL,
             "ollama_available": ollama_available,
             "ollama_model": OLLAMA_MODEL if ollama_available else None,
@@ -1001,42 +1441,51 @@ def status():
 @login_required
 @role_required("Administrator", "Doctor")
 def medication_recommendations():
-    body = request.get_json() or {}
-    symptoms = (body.get("symptoms") or "").strip()
-    duration = (body.get("duration") or "").strip()
-    clinical_summary = (body.get("clinicalSummary") or "").strip()
-    medical_history = (body.get("medicalHistory") or "").strip()
+    try:
+        body = request.get_json(silent=True) or {}
+        symptoms = (body.get("symptoms") or "").strip()
+        duration = (body.get("duration") or "").strip()
+        clinical_summary = (body.get("clinicalSummary") or "").strip()
+        medical_history = (body.get("medicalHistory") or "").strip()
 
-    mandatory_disclaimer = (
-        "AI-generated recommendations are for informational purposes only and are not a medical prescription. "
-        "Always consult a qualified healthcare professional before taking any medication."
-    )
-
-    if not (symptoms or duration or clinical_summary):
-        return jsonify(
-            {
-                "uncertain": True,
-                "disclaimer": mandatory_disclaimer,
-                "note": "Please consult a healthcare professional.",
-                "recommendations": [],
-                "_source": "missing inputs",
-            }
+        mandatory_disclaimer = (
+            "AI-generated recommendations are for informational purposes only and are not a medical prescription. "
+            "Always consult a qualified healthcare professional before taking any medication."
         )
 
-    # Conservative fallback only to keep this server.py stable.
-    recs = []
-    if "fever" in (symptoms + " " + clinical_summary).lower() or "pain" in (symptoms + " " + clinical_summary).lower():
-        recs.append({"medicineName": "Paracetamol (Acetaminophen)", "purpose": "For fever and mild aches/pain."})
+        if not (symptoms or duration or clinical_summary):
+            return jsonify(
+                {
+                    "success": True,
+                    "uncertain": True,
+                    "disclaimer": mandatory_disclaimer,
+                    "note": "Please consult a healthcare professional.",
+                    "recommendations": [],
+                    "_source": "missing inputs",
+                }
+            )
 
-    return jsonify(
-        {
-            "uncertain": False if recs else True,
-            "disclaimer": mandatory_disclaimer,
-            "note": None if recs else "Please consult a healthcare professional.",
-            "recommendations": recs,
-            "_source": "rule-based conservative fallback",
-        }
-    )
+        recs = []
+        combined_text = (symptoms + " " + clinical_summary + " " + medical_history).lower()
+        if "fever" in combined_text or "pain" in combined_text or "headache" in combined_text:
+            recs.append({"medicineName": "Paracetamol (Acetaminophen)", "purpose": "For fever and mild aches/pain."})
+        if "cough" in combined_text or "cold" in combined_text or "throat" in combined_text:
+            recs.append({"medicineName": "Dextromethorphan / Antihistamine", "purpose": "Symptomatic cough & throat relief."})
+
+        return jsonify(
+            {
+                "success": True,
+                "uncertain": False if recs else True,
+                "disclaimer": mandatory_disclaimer,
+                "note": None if recs else "Please consult a healthcare professional.",
+                "recommendations": recs,
+                "_source": "rule-based conservative fallback",
+            }
+        )
+    except Exception as e:
+        log.exception("Error in /api/medication_recommendations")
+        return jsonify({"success": False, "error": f"Medication recommendation failed: {str(e)}"}), 500
+
 
 
 # ─── /api/debug/audio ─────────────────────────────────────────────────────────

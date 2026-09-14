@@ -10,6 +10,100 @@ document.addEventListener("DOMContentLoaded", () => {
   // is dropped by the browser's SameSite=Lax default, causing a 401.
   const API_BASE = window.location.origin;
 
+  /**
+   * Safe fetch wrapper that handles JSON response parsing robustly.
+   * - Enforces credentials: "include" by default so Flask session cookies are sent.
+   * - Inspects response.text() and Content-Type before calling JSON.parse().
+   * - Checks response.ok and extracts structured backend error message.
+   * - Never throws "Unexpected end of JSON input".
+   */
+  async function safeFetchJson(url, options = {}) {
+    const fetchOptions = {
+      credentials: "include",
+      ...options,
+      headers: {
+        "Accept": "application/json",
+        ...(options.headers || {}),
+      },
+    };
+
+    let response;
+    try {
+      response = await fetch(url, fetchOptions);
+    } catch (netErr) {
+      console.error(`[Network Error] safeFetchJson failed for ${url}:`, netErr);
+      return {
+        ok: false,
+        status: 0,
+        contentType: "",
+        data: null,
+        error: `Could not connect to backend server (${netErr.message}). Make sure server.py is running on port 5000.`,
+      };
+    }
+
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    let text = "";
+    try {
+      text = await response.text();
+    } catch (e) {
+      text = "";
+    }
+
+    let data = null;
+    if (text && text.trim().length > 0) {
+      try {
+        data = JSON.parse(text);
+      } catch (parseErr) {
+        console.warn(`[Parse Warning] Response body from ${url} is not valid JSON. Status: ${response.status}. Content-Type: ${contentType}. Body preview:`, text.slice(0, 150));
+        data = null;
+      }
+    }
+
+    if (!response.ok) {
+      let errMsg = `Server returned HTTP ${response.status}`;
+      if (data && (data.error || data.message)) {
+        errMsg = data.error || data.message;
+      } else if (text && text.trim().length > 0 && text.trim().length < 200 && !text.includes("<!DOCTYPE")) {
+        errMsg = text.trim();
+      } else if (response.status === 401) {
+        errMsg = "Session expired or unauthorized. Please log in again.";
+      } else if (response.status === 403) {
+        errMsg = "Access forbidden. You do not have permission to perform this action.";
+      } else if (response.status === 404) {
+        errMsg = "Requested API endpoint was not found on the server.";
+      } else if (response.status >= 500) {
+        errMsg = "Backend server error. Check server logs.";
+      }
+
+      return {
+        ok: false,
+        status: response.status,
+        contentType,
+        data: data || { success: false, error: errMsg },
+        error: errMsg,
+      };
+    }
+
+    if (!data) {
+      return {
+        ok: true,
+        status: response.status,
+        contentType,
+        data: {},
+        error: null,
+      };
+    }
+
+    return {
+      ok: true,
+      status: response.status,
+      contentType,
+      data: data,
+      error: null,
+    };
+  }
+
+
   // ── UI Element References ──────────────────────────────────────────────────
   const scenarioSelect     = document.getElementById("scenario-select");
   const waveCanvas         = document.getElementById("wave-canvas");
@@ -171,12 +265,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
   // Recording state
-  let mediaRecorder   = null;
-  let audioChunks     = [];
-  let audioStream     = null;
+  let mediaRecorder        = null;
+  let audioChunks          = [];
+  let audioStream          = null;
   let recordingTimerInterval = null;
   let recordingSeconds       = 0;
-  let isSimulatedRecording   = false; // true when mic is unavailable and we use a simulated WAV
+  let recordingStartTime     = null;  // Date.now() when real recording started
+  let isSimulatedRecording   = false; // true when mic is unavailable — we NO LONGER send silent WAV
 
   // Canvas / visualizer
   let animationFrameId = null;
@@ -710,10 +805,21 @@ document.addEventListener("DOMContentLoaded", () => {
     let mimeType = preferredMimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || "";
     console.log(`[Audio] MediaRecorder MIME type: "${mimeType || '(browser default)'}"`);
 
-    audioChunks   = [];
+    audioChunks        = [];
+    recordingStartTime = Date.now();
     mediaRecorder = new MediaRecorder(audioStream, mimeType ? { mimeType } : {});
-    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
-    mediaRecorder.start(250); // collect a chunk every 250 ms
+
+    mediaRecorder.ondataavailable = e => {
+      if (e.data && e.data.size > 0) {
+        audioChunks.push(e.data);
+        console.log(`[Recording] Chunk received: ${(e.data.size / 1024).toFixed(1)} KB  (total chunks: ${audioChunks.length})`);
+      }
+    };
+
+    // timeslice=250ms: fire ondataavailable every 250 ms so chunks accumulate
+    // throughout the recording, not just at stop().
+    mediaRecorder.start(250);
+    console.log(`[Recording] Started — MIME type: "${mediaRecorder.mimeType || mimeType || '(browser default)'}"`);
 
     isRecording = true;
     btnStart.disabled = true;
@@ -743,50 +849,70 @@ document.addEventListener("DOMContentLoaded", () => {
     visualizerOverlay.classList.remove("fade-out");
 
     // ── Simulated recording path ──────────────────────────────────────────────
+    // FIX: Simulated mode used to send 3 seconds of SILENCE to Voxtral, which
+    // always caused "I'm unable to transcribe audio content" failures.
+    // Now we stop immediately with a clear user-facing error instead.
     if (isSimulatedRecording) {
       isSimulatedRecording = false;
-      btnStart.disabled = true;
+      btnStart.disabled = false;
       btnStop.disabled  = true;
-
-      // Build a valid 3-second silent WAV blob (passes RIFF/WAVE header check)
-      const audioBlob = buildSilentWavBlob(3);
-      console.log(`[Simulated] Sending ${(audioBlob.size / 1024).toFixed(1)} KB WAV blob to Whisper.`);
-
-      showToast("⏳ Simulated audio sent. Transcribing with Whisper...");
+      console.warn("[Recording] Simulated mode stopped. Microphone API was unavailable — no real audio was captured.");
       updateTimelineStep(stepAudio, "completed", "Done");
-      updateTimelineStep(stepTranscript, "active", "Transcribing...");
-      timelineGlobalStatus.textContent = "Transcribing with Whisper...";
-      animateProgressFill(10, 48, 4000, null);
-
-      sendAudioBlobToWhisper(audioBlob, "recording.wav");
+      displayError(
+        "Microphone not available. Please open the app at http://localhost:5000 in Chrome or Edge, " +
+        "allow microphone permission, then try again."
+      );
+      resetRecordingButtons();
       return;
     }
 
     // ── Real recording path ───────────────────────────────────────────────────
     if (!mediaRecorder) return;
 
+    console.log(`[Recording] Stopping… Total chunks so far: ${audioChunks.length}`);
+
     mediaRecorder.onstop = async () => {
-      // Release mic
-      if (audioStream) audioStream.getTracks().forEach(t => t.stop());
+      // Release mic tracks first so the OS indicator turns off
+      if (audioStream) { audioStream.getTracks().forEach(t => t.stop()); audioStream = null; }
       if (audioContext) { audioContext.close(); audioContext = null; }
       audioAnalyser = null; freqDataArray = null;
 
       const mimeType  = mediaRecorder.mimeType || "audio/webm";
       const audioBlob = new Blob(audioChunks, { type: mimeType });
-      audioChunks     = [];
+      const totalChunks = audioChunks.length;
+      audioChunks = [];  // clear AFTER blob is created
 
-      console.log(`[Audio] Recorded blob: ${(audioBlob.size / 1024).toFixed(1)} KB, type: ${mimeType}`);
+      // Calculate wall-clock recording duration
+      const wallClockMs = recordingStartTime ? (Date.now() - recordingStartTime) : 0;
+      const wallClockSec = (wallClockMs / 1000).toFixed(1);
+
+      console.log(`[Recording] Total chunks: ${totalChunks}`);
+      console.log(`[Recording] Total blob size: ${(audioBlob.size / 1024).toFixed(1)} KB`);
+      console.log(`[Recording] Blob type: ${mimeType}`);
+      console.log(`[Recording] Recording duration: ${wallClockSec} seconds`);
+
+      // Sanity check: for a 30-second recording at 32kbps Opus/WebM the blob
+      // should be at least ~100 KB. If it's tiny relative to the recording
+      // duration, warn loudly so it's visible in DevTools.
+      const expectedMinKB = Math.max(1, wallClockMs / 1000 * 4); // ~4 KB/s minimum
+      if (audioBlob.size / 1024 < expectedMinKB) {
+        console.warn(
+          `[Recording] ⚠️ Blob is suspiciously small (${(audioBlob.size/1024).toFixed(1)} KB) ` +
+          `for a ${wallClockSec}s recording. Expected at least ${expectedMinKB.toFixed(0)} KB. ` +
+          `Only ${totalChunks} chunk(s) were collected. This may indicate a premature stop.`
+        );
+      }
 
       if (audioBlob.size < 1000) {
         updateTimelineStep(stepAudio, "completed", "Done");
-        displayError("Recording was too short or silent. Please try again and speak clearly.");
+        displayError("Recording was too short or silent. Please speak for at least 2 seconds and try again.");
         resetRecordingButtons();
         return;
       }
 
       updateTimelineStep(stepAudio, "completed", "Done");
       updateTimelineStep(stepTranscript, "active", "Transcribing...");
-      timelineGlobalStatus.textContent = "Transcribing with Whisper...";
+      timelineGlobalStatus.textContent = "Transcribing with Voxtral...";
       btnStart.disabled = true;
       btnStop.disabled  = true;
       animateProgressFill(10, 48, 4000, null);
@@ -801,7 +927,7 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     mediaRecorder.stop();
-    showToast("⏳ Audio recorded. Transcribing with Whisper...");
+    showToast("⏳ Audio recorded. Transcribing with Voxtral...");
   }
 
   // ── Send audio blob to /api/transcribe ─────────────────────────────────────
@@ -810,20 +936,16 @@ document.addEventListener("DOMContentLoaded", () => {
       const formData = new FormData();
       formData.append("audio", audioBlob, filename);
 
-console.log(`[Whisper] Sending "${filename}" (${(audioBlob.size / 1024).toFixed(1)} KB) to /api/transcribe…`);
-      // credentials: "include" ensures the authenticated Flask session cookie is sent,
-      // so the backend's @login_required guard passes (otherwise it returns 401 "unauthorized").
-      const response = await fetch(`${API_BASE}/api/transcribe`, { method: "POST", body: formData, credentials: "include" });
-      const data     = await response.json();
+      console.log(`[Whisper] Sending "${filename}" (${(audioBlob.size / 1024).toFixed(1)} KB) to /api/transcribe…`);
+      const res = await safeFetchJson(`${API_BASE}/api/transcribe`, { method: "POST", body: formData });
+      const data = res.data || {};
       console.log("[Whisper] Response:", data);
-      // SAFE debug: confirm whether the authenticated request reached the backend
-      // and what status came back (helps diagnose Whisper 401 / session issues).
-      console.log(`[TRANSCRIBE DEBUG] /api/transcribe response status=${response.status}`);
+      console.log(`[TRANSCRIBE DEBUG] /api/transcribe response status=${res.status}`);
 
       if (data.debug) updateDebugPanel({ ...data.debug, raw: JSON.stringify(data, null, 2) });
 
-      if (data.error) {
-        const friendly = friendlyTranscribeError(data, response.status);
+      if (!res.ok || data.error) {
+        const friendly = res.error || (data.error ? friendlyTranscribeError(data, res.status) : "Transcription failed.");
         updateTimelineStep(stepTranscript, "completed", "Done");
         animateProgressFill(48, 50, 300, null);
         timelineGlobalStatus.textContent = "Transcription Failed";
@@ -857,13 +979,13 @@ console.log(`[Whisper] Sending "${filename}" (${(audioBlob.size / 1024).toFixed(
       });
 
     } catch (err) {
-      console.error("[Whisper] Network error:", err);
+      console.error("[Whisper] Error:", err);
       updateTimelineStep(stepTranscript, "completed", "Done");
-      timelineGlobalStatus.textContent = "Network Error";
+      timelineGlobalStatus.textContent = "Error";
       timelineGlobalStatus.classList.remove("processing");
       timelinePercentage.textContent   = "50%";
       timelineProgressFill.style.width = "50%";
-      displayError(`Could not reach the backend server. Is server.py running on port 5000?\n\nError: ${err.message}`);
+      displayError(`Could not complete transcription request:\n\n${err.message}`);
       showToast("❌ Could not connect to backend server.", 5000);
       resetRecordingButtons();
     }
@@ -1097,22 +1219,17 @@ const payload = {
     btnSaveConsultation.disabled = true;
 
     try {
-      const response = await fetch(`${API_BASE}/api/consultations`, {
+      const res = await safeFetchJson(`${API_BASE}/api/consultations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(postPayload),
       });
 
-      let body = null;
-      try {
-        body = await response.json();
-      } catch (e) {
-        body = null;
-      }
+      const body = res.data;
 
-      if (!response.ok) {
-        const errMsg = body && body.error ? body.error : `HTTP ${response.status}`;
-        console.error("[Save Consultation] Failed:", response.status, body);
+      if (!res.ok) {
+        const errMsg = res.error || (body && body.error ? body.error : `HTTP ${res.status}`);
+        console.error("[Save Consultation] Failed:", res.status, body);
         showToast(`❌ ${errMsg}`, 6000);
         btnSaveConsultation.disabled = false;
         return;
@@ -1206,11 +1323,10 @@ const payload = {
 
   async function fetchConsultationsHistoryFromApi() {
     try {
-      const res = await fetch(`${API_BASE}/api/consultations`, { method: "GET" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const res = await safeFetchJson(`${API_BASE}/api/consultations`, { method: "GET" });
+      if (!res.ok) throw new Error(res.error || `HTTP ${res.status}`);
+      const data = res.data;
 
-      // Debugging (temporary requirement)
       console.log("Consultations fetched:", Array.isArray(data) ? data.length : 0);
 
       consultationHistoryFromApi = Array.isArray(data) ? data : [];
@@ -1909,7 +2025,7 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
             medRecList.innerHTML = "";
             if (medRecDisclaimer) medRecDisclaimer.style.display = "none";
 
-            fetch(`${API_BASE}/api/medication_recommendations`, {
+            safeFetchJson(`${API_BASE}/api/medication_recommendations`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -1919,14 +2035,10 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
                 medicalHistory,
               }),
             })
-              .then(async (res) => {
-                let payload = null;
-                try { payload = await res.json(); } catch (e) {
-                  throw new Error("Invalid JSON from medication recommendation API");
-                }
-
+              .then((res) => {
+                const payload = res.data || {};
                 if (medRecDisclaimer) medRecDisclaimer.style.display = "block";
-                if (!payload || payload.error) {
+                if (!res.ok || !payload || payload.error) {
                   medRecStatus.textContent = "Please consult a healthcare professional.";
                   return;
                 }
@@ -1990,7 +2102,7 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
     // ── Fallback to existing extraction logic ──
 
     try {
-      const response = await fetch(`${API_BASE}/api/analyze_conversation`, {
+      const res = await safeFetchJson(`${API_BASE}/api/analyze_conversation`, {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({
@@ -2000,14 +2112,10 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
         }),
       });
 
-      const data = await response.json();
+      const data = res.data || {};
       console.log("[GPT] /api/analyze_conversation response:", data);
 
       // Determine source used by backend (Sarvam/Ollama/Rule-based)
-      // Backend keys:
-      // - Sarvam extraction returns clinical fields under snake_case (patient_name, symptoms, etc)
-      // - Ollama returns clinical fields under camelCase (patientName, symptoms, etc) or its own schema
-      // - Rule-based conversation extraction returns _source "rule-based conversation (Ollama not running)"
       const backendSource = (() => {
         if (data && data._source) return data._source;
         if (data && (data.patient_name || data.chief_complaint || data.clinical_impression)) return "Sarvam (inferred)";
@@ -2016,8 +2124,9 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
 
       console.log(`[GPT] analyze_conversation backend source: ${backendSource}`);
 
-      if (data.error) {
-        showToast(`❌ AI Analysis Error: ${data.error}`, 5000);
+      if (!res.ok || data.error) {
+        const errMsg = res.error || data.error || "AI Analysis Failed";
+        showToast(`❌ AI Analysis Error: ${errMsg}`, 5000);
         timelineGlobalStatus.textContent = "Analysis Failed";
         timelineGlobalStatus.classList.remove("processing");
         btnProcessAi.disabled = false;
@@ -2032,13 +2141,13 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
 // Populate medical fields only. Patient demographics (Name/Age/Gender)
         // are preserved from the New Consultation selection and are never
         // overwritten by AI extraction.
-        fieldComplaint.value = data.chiefComplaint || "";
+        fieldComplaint.value = data.chiefComplaint || data.chief_complaint || "";
         fieldSymptoms.value  = data.symptoms     || "";
         fieldDuration.value  = data.duration     || "";
-        fieldMedicalHistory.value = data.medicalHistory || "";
+        fieldMedicalHistory.value = data.medicalHistory || data.medical_history || "";
 
         // Parse medical history into sub-fields
-        parseMedicalHistoryIntoSubFields(data.medicalHistory || '');
+        parseMedicalHistoryIntoSubFields(data.medicalHistory || data.medical_history || '');
 
         // Populate severity and allergies if available
         const _setFallbackField = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
@@ -2058,9 +2167,9 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
         animateProgressFill(75, 100, 1500, () => {
           updateTimelineStep(stepSummary, "completed", "Done");
 
-          fieldSummary.value    = data.clinicalSummary    || "No summary generated.";
-          fieldImpression.value = (data.clinicalImpression && data.clinicalImpression.trim())
-            ? data.clinicalImpression
+          fieldSummary.value    = data.clinicalSummary || data.clinical_summary || "No summary generated.";
+          fieldImpression.value = (data.clinicalImpression || data.clinical_impression || "").trim()
+            ? (data.clinicalImpression || data.clinical_impression)
             : ((data.symptoms && data.symptoms.trim())
                 ? `Clinical Impression:\nPossible clinical interpretation based on symptoms and extracted information.\n\nPlan:\n* Maintain hydration\n* Take adequate rest\n* Monitor symptoms\n* Consult a physician if symptoms worsen or do not improve` 
                 : "No impression generated.");
@@ -2076,8 +2185,8 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
             const symptoms = (data.symptoms || "").toString();
 
             const duration = (data.duration || "").toString();
-            const clinicalSummary = (data.clinicalSummary || "").toString();
-            const medicalHistory = (data.medicalHistory || "").toString();
+            const clinicalSummary = (data.clinicalSummary || data.clinical_summary || "").toString();
+            const medicalHistory = (data.medicalHistory || data.medical_history || "").toString();
 
             // Default storage keeps medicines editable even if AI fails.
             if (fieldMedicines) fieldMedicines.value = "[]";
@@ -2087,7 +2196,7 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
             medRecList.innerHTML = "";
             if (medRecDisclaimer) medRecDisclaimer.style.display = "none";
 
-            fetch(`${API_BASE}/api/medication_recommendations`, {
+            safeFetchJson(`${API_BASE}/api/medication_recommendations`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -2097,18 +2206,12 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
                 medicalHistory,
               }),
             })
-              .then(async (res) => {
-                let payload = null;
-                try {
-                  payload = await res.json();
-                } catch (e) {
-                  throw new Error("Invalid JSON from medication recommendation API");
-                }
-
+              .then((res) => {
+                const payload = res.data || {};
                 // Always show disclaimer once we have any response
                 if (medRecDisclaimer) medRecDisclaimer.style.display = "block";
 
-                if (!payload || payload.error) {
+                if (!res.ok || !payload || payload.error) {
                   medRecStatus.textContent = "Please consult a healthcare professional.";
                   return;
                 }
@@ -2261,22 +2364,18 @@ suggestedMedicinesRaw: c.suggestedMedicinesRaw ?? c.suggested_medicines ?? "",
     animateProgressFill(0, 48, 4000, null);
 
     try {
-const formData = new FormData();
+      const formData = new FormData();
       formData.append("audio", file, file.name);
 
-      // credentials: "include" ensures the authenticated Flask session cookie is sent
-      // so the backend's @login_required guard passes (otherwise it returns 401 "unauthorized").
-const response = await fetch(`${API_BASE}/api/transcribe`, { method: "POST", body: formData, credentials: "include" });
-      const data     = await response.json();
+      const res = await safeFetchJson(`${API_BASE}/api/transcribe`, { method: "POST", body: formData });
+      const data = res.data || {};
       console.log("[Whisper] File upload response:", data);
-      // SAFE debug: confirm whether the authenticated request reached the backend
-      // and what status came back (helps diagnose Whisper 401 / session issues).
-      console.log(`[TRANSCRIBE DEBUG] /api/transcribe (upload) response status=${response.status}`);
+      console.log(`[TRANSCRIBE DEBUG] /api/transcribe (upload) response status=${res.status}`);
 
       if (data.debug) updateDebugPanel({ ...data.debug, raw: JSON.stringify(data, null, 2) });
 
-      if (data.error) {
-        const friendly = friendlyTranscribeError(data, response.status);
+      if (!res.ok || data.error) {
+        const friendly = res.error || (data.error ? friendlyTranscribeError(data, res.status) : "Transcription failed.");
         displayError(friendly);
         showToast(`❌ ${friendly}`, 5000);
         updateTimelineStep(stepTranscript, "completed", "Done");
@@ -2306,7 +2405,7 @@ const response = await fetch(`${API_BASE}/api/transcribe`, { method: "POST", bod
 
       });
     } catch (err) {
-      displayError(`Backend connection error: ${err.message}\n\nMake sure server.py is running on port 5000.`);
+      displayError(`Transcription error: ${err.message}\n\nMake sure server.py is running on port 5000.`);
       showToast("❌ Could not connect to backend server.", 5000);
     }
   }
@@ -2758,13 +2857,12 @@ function updateDashboardHeaderFromSettings(settings) {
   // and display them on the dashboard.
   async function loadSettingsFromBackendBestEffort() {
     try {
-      const res = await fetch(`${API_BASE}/api/settings`, { method: "GET", headers: { "Accept": "application/json" } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const res = await safeFetchJson(`${API_BASE}/api/settings`, { method: "GET" });
+      if (!res.ok) return null;
+      const data = res.data;
       if (!data) return null;
       const settings = data.settings || {};
       if (settings && typeof settings === "object") {
-        // Persist into localStorage so existing settings UI keeps working.
         try {
           localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
         } catch (e) {}
@@ -2890,35 +2988,27 @@ function applySettingsToUI(nextSettings) {
         btnSave.disabled = true;
         const prevBtnText = btnSave.textContent;
         try {
-          const res = await fetch(`${API_BASE}/api/settings`, {
+          const res = await safeFetchJson(`${API_BASE}/api/settings`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ settings: payload }),
           });
 
           if (!res.ok) {
-            let errText = `HTTP ${res.status}`;
-            try {
-              const errJson = await res.json();
-              if (errJson && errJson.error) errText = errJson.error;
-            } catch (e) {}
-            throw new Error(errText);
+            throw new Error(res.error || `HTTP ${res.status}`);
           }
 
-          // On successful save: show required success notification text
           if (payload.notifications && payload.notifications.showSuccessMessages) {
             showToast("Settings Saved Successfully");
           }
 
-          // Immediately refresh dashboard values by calling GET /api/settings
-          const getRes = await fetch(`${API_BASE}/api/settings`, {
+          const getRes = await safeFetchJson(`${API_BASE}/api/settings`, {
             method: "GET",
-            headers: { "Accept": "application/json" },
           });
           if (!getRes.ok) {
-            throw new Error(`GET /api/settings failed (HTTP ${getRes.status})`);
+            throw new Error(getRes.error || `GET /api/settings failed (HTTP ${getRes.status})`);
           }
-          const data = await getRes.json();
+          const data = getRes.data;
           const settingsFromDb = data && data.settings ? data.settings : {};
 
           // Render UI based on fresh backend values
@@ -3109,8 +3199,8 @@ function selectExistingPatient(p) {
       }
 
       try {
-        const res = await fetch(`${API_BASE}/api/patients?q=${encodeURIComponent(q)}`, { method: "GET" });
-        const data = await res.json();
+        const res = await safeFetchJson(`${API_BASE}/api/patients?q=${encodeURIComponent(q)}`, { method: "GET" });
+        const data = res.data;
         const patients = Array.isArray(data) ? data : [];
         renderSearchResults(patients);
       } catch (err) {
@@ -3171,14 +3261,14 @@ if (clearSelectionBtn) {
         // If a new patient (not selected from search), create on backend (dedupe by phone).
         if (!patient) {
           try {
-            const res = await fetch(`${API_BASE}/api/patients`, {
+            const res = await safeFetchJson(`${API_BASE}/api/patients`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ name, age, gender, phone }),
             });
-            const data = await res.json();
+            const data = res.data;
             if (!res.ok || !data || !data.patient) {
-              const errMsg = data && data.error ? data.error : "Failed to create patient.";
+              const errMsg = res.error || (data && data.error ? data.error : "Failed to create patient.");
               showToast(`❌ ${errMsg}`, 5000);
               return;
             }
@@ -3296,8 +3386,8 @@ if (clearSelectionBtn) {
     async function fetchPatients() {
       if (loadingEl) loadingEl.classList.remove("hidden");
       try {
-        const res = await fetch(`${API_BASE}/api/patients`, { method: "GET" });
-        const data = await res.json();
+        const res = await safeFetchJson(`${API_BASE}/api/patients`, { method: "GET" });
+        const data = res.data;
         allPatients = Array.isArray(data) ? data : [];
       } catch (e) {
         console.error("[Patients] Fetch failed:", e);
@@ -3505,28 +3595,26 @@ function escapeHtmlSafe(str) {
 
       try {
         if (editingId) {
-          // Update existing patient (Patient ID unchanged)
-          const res = await fetch(`${API_BASE}/api/patients/${encodeURIComponent(editingId)}`, {
+          const res = await safeFetchJson(`${API_BASE}/api/patients/${encodeURIComponent(editingId)}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });
-          const data = await res.json().catch(() => ({}));
+          const data = res.data || {};
           if (!res.ok || !data.success) {
-            showToast(`❌ ${data.error || "Failed to update patient."}`, 5000);
+            showToast(`❌ ${res.error || data.error || "Failed to update patient."}`, 5000);
             return;
           }
           showToast("✅ Patient updated successfully.");
         } else {
-          // Create new patient
-          const res = await fetch(`${API_BASE}/api/patients`, {
+          const res = await safeFetchJson(`${API_BASE}/api/patients`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });
-          const data = await res.json().catch(() => ({}));
+          const data = res.data || {};
           if (!res.ok || !data.success) {
-            showToast(`❌ ${data.error || "Failed to add patient."}`, 5000);
+            showToast(`❌ ${res.error || data.error || "Failed to add patient."}`, 5000);
             return;
           }
           showToast(data.created ? "✅ Patient added successfully." : "ℹ️ Existing patient reused.");
@@ -3551,10 +3639,10 @@ function escapeHtmlSafe(str) {
       if (!ok) return;
 
       try {
-        const res = await fetch(`${API_BASE}/api/patients/${encodeURIComponent(p.patient_id)}`, { method: "DELETE" });
-        const data = await res.json().catch(() => ({}));
+        const res = await safeFetchJson(`${API_BASE}/api/patients/${encodeURIComponent(p.patient_id)}`, { method: "DELETE" });
+        const data = res.data || {};
         if (!res.ok) {
-          showToast(`❌ ${data.error || "Failed to delete patient."}`, 5000);
+          showToast(`❌ ${res.error || data.error || "Failed to delete patient."}`, 5000);
           return;
         }
         showToast("🗑 Patient deleted successfully.");
